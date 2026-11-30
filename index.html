@@ -4,6 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
     <title>Boekhoud Sorteerder PRO – Documentsoorteerder</title>
+    <link rel="icon" type="image/png" href="assets/logo-westpoort.png">
+    <link rel="apple-touch-icon" href="assets/logo-westpoort.png">
     <script src="https://cdn.tailwindcss.com"></script>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800;900&display=swap" rel="stylesheet">
     <style>
@@ -1237,9 +1239,8 @@ function showMenu() {
     G.effects = { star: 0, glasses: 0, freezer: 0, magnet: 0 };
     layout(); setupHud(); updatePowerUpBar();
     showModal(`
-        <div class="mb-3 inline-block bg-blue-600 p-5 rounded-full text-white shadow-xl">
-            <svg class="w-12 h-12" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"></path></svg>
-        </div>
+        <img src="assets/logo-westpoort.png" alt="MBO College Westpoort" class="mb-3 inline-block w-24 h-24 rounded-2xl shadow-xl">
+        <div class="text-xs font-black uppercase tracking-widest text-red-600 mb-1">MBO College Westpoort · Retail</div>
         <h1 class="text-4xl font-black text-slate-800 mb-1">Boekhoud Sorteerder PRO</h1>
         <p class="text-blue-600 font-bold text-sm uppercase tracking-[0.2em] mb-6">Sorteer elk document in het juiste dagboek</p>
         <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-5">
