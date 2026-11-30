@@ -1,0 +1,714 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Boekhoudkundig Dagboek Spel - Smartboard Touch</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            overflow: hidden;
+            background-color: #f8fafc;
+            touch-action: none;
+        }
+        #game-container {
+            position: relative;
+            width: 100%;
+            height: 100vh;
+            max-width: 1200px;
+            margin: 0 auto;
+            background: linear-gradient(to bottom, #f1f5f9, #e2e8f0);
+            box-shadow: 0 0 50px rgba(0,0,0,0.05);
+            transition: transform 0.1s;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        #damage-flash {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background-color: rgba(239, 68, 68, 0.3);
+            pointer-events: none; opacity: 0; z-index: 40;
+            transition: opacity 0.1s;
+        }
+        .ui-overlay {
+            position: absolute;
+            top: 20px; left: 20px; right: 20px;
+            pointer-events: none;
+            display: flex; flex-direction: column; gap: 10px;
+        }
+        .modal {
+            position: absolute;
+            top: 50%; left: 50%;
+            transform: translate(-50%, -50%);
+            background: white; padding: 2.5rem; border-radius: 2.5rem;
+            text-align: center; box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.3);
+            width: 95%; max-width: 800px; z-index: 200;
+            border: 1px solid #e2e8f0; max-height: 90vh; overflow-y: auto;
+        }
+        .level-up-toast, .error-toast, .power-up-toast {
+            position: absolute;
+            top: 30%; left: 50%; transform: translate(-50%, -50%);
+            padding: 1rem 2rem; border-radius: 1rem; font-weight: 800;
+            pointer-events: none; opacity: 0; z-index: 50;
+            box-shadow: 0 10px 20px rgba(0,0,0,0.2);
+            transition: all 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+        .level-up-toast { background: #1e293b; color: white; font-size: 2.5rem; }
+        .error-toast { background: #ef4444; color: white; font-size: 3rem; }
+        .power-up-toast { background: #fbbf24; color: #1e293b; font-size: 2rem; }
+        
+        #discovery-overlay {
+            position: absolute;
+            top: 40%; left: 50%;
+            transform: translate(-50%, -50%) scale(0.8);
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            padding: 2rem;
+            border-radius: 2.5rem;
+            border: 4px solid #fbbf24;
+            text-align: center;
+            z-index: 150;
+            width: 85%;
+            max-width: 450px;
+            opacity: 0;
+            pointer-events: none;
+            transition: all 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+        #discovery-overlay.active {
+            opacity: 1;
+            transform: translate(-50%, -50%) scale(1);
+        }
+
+        .touch-btn {
+            pointer-events: auto;
+            user-select: none;
+            cursor: pointer;
+            transition: transform 0.1s, filter 0.1s;
+        }
+        .touch-btn:active {
+            transform: scale(0.92);
+            filter: brightness(0.9);
+        }
+
+        /* Alleen Inventaris onderaan */
+        .control-panel {
+            position: absolute;
+            bottom: 25px;
+            left: 0;
+            right: 0;
+            display: flex;
+            justify-content: center;
+            pointer-events: none;
+            z-index: 60;
+        }
+
+        .inventory-controls {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            align-items: center;
+            pointer-events: auto;
+            background: rgba(255,255,255,0.5);
+            padding: 10px 20px;
+            border-radius: 24px;
+            backdrop-filter: blur(5px);
+            border: 1px solid rgba(255,255,255,0.8);
+        }
+
+        .inventory-slot {
+            background: white;
+            border: 3px solid #e2e8f0;
+            width: 70px;
+            height: 70px;
+            border-radius: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            position: relative;
+        }
+        .inventory-slot.filled {
+            border-color: #3b82f6;
+            background: #f0f9ff;
+        }
+        .inventory-slot .key-label {
+            position: absolute;
+            top: -8px;
+            left: -8px;
+            background: #1e293b;
+            color: white;
+            width: 24px;
+            height: 24px;
+            border-radius: 6px;
+            font-size: 12px;
+            font-weight: 900;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .power-up-active-bar {
+            position: absolute;
+            bottom: 150px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            gap: 10px;
+            pointer-events: none;
+        }
+
+        .instruction-card {
+            background: #f1f5f9;
+            padding: 1.25rem;
+            border-radius: 1.5rem;
+            text-align: left;
+            border: 1px solid #e2e8f0;
+        }
+
+        .modal { touch-action: pan-y; }
+
+        .combo-active { animation: combo-pulse 0.6s ease-in-out infinite alternate; }
+        @keyframes combo-pulse {
+            from { transform: scale(1); }
+            to { transform: scale(1.15); text-shadow: 0 0 12px rgba(255,255,255,0.9); }
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <div id="damage-flash"></div>
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- Meldingen -->
+    <div id="level-toast" class="level-up-toast">LEVEL UP!</div>
+    <div id="error-toast" class="error-toast">❌ FOUT!</div>
+    <div id="power-up-toast" class="power-up-toast">✨ POWER UP!</div>
+
+    <!-- Power-up Discovery Overlay -->
+    <div id="discovery-overlay">
+        <div class="text-xs font-black text-orange-500 uppercase tracking-widest mb-1">Hot-streak Beloning!</div>
+        <div id="discovery-icon" class="text-7xl mb-4">⭐</div>
+        <h3 id="discovery-name" class="text-3xl font-black text-slate-800 mb-2">Mario-ster</h3>
+        <div class="bg-blue-50 p-4 rounded-2xl border border-blue-100 text-left">
+            <p class="text-[10px] font-bold text-blue-600 uppercase mb-1">Strategische Tip:</p>
+            <p id="discovery-tip" class="text-sm text-blue-800 italic font-medium"></p>
+        </div>
+    </div>
+
+    <!-- UI Overlay (Statistieken) -->
+    <div class="ui-overlay">
+        <div class="flex justify-between items-start w-full">
+            <div class="flex flex-col gap-2">
+                <div class="bg-white/90 backdrop-blur p-2 px-4 rounded-xl shadow-sm border border-slate-200 text-center">
+                    <div class="text-[10px] font-bold text-slate-500 uppercase">Score</div>
+                    <div id="score" class="text-3xl font-black text-slate-800 leading-none">0</div>
+                </div>
+                <div class="bg-blue-600 p-2 px-4 rounded-xl shadow-lg border border-blue-400 text-white text-center">
+                    <div class="text-[10px] font-bold opacity-80 uppercase">Level</div>
+                    <div id="level-display" class="text-3xl font-black leading-none">1</div>
+                </div>
+                <div class="bg-orange-500 p-2 px-4 rounded-xl shadow-lg border border-orange-400 text-white text-center">
+                    <div class="text-[10px] font-bold opacity-80 uppercase">Combo</div>
+                    <div id="combo-display" class="text-3xl font-black leading-none">x0</div>
+                </div>
+            </div>
+            
+            <div class="flex flex-col items-end gap-2 text-right">
+                <div id="lives-container" class="bg-white/90 backdrop-blur p-2 px-4 rounded-xl shadow-sm border border-slate-200">
+                    <div class="text-[10px] font-bold text-slate-500 uppercase">Levens</div>
+                    <div id="lives" class="text-2xl font-black text-red-500 tracking-tighter">❤️❤️❤️</div>
+                </div>
+                <div class="bg-yellow-400 p-4 px-8 rounded-2xl shadow-lg border border-yellow-300 text-slate-900 touch-btn pointer-events-auto" onclick="useHint()">
+                    <div class="text-xs font-black uppercase">💡 Hint Gebruiken</div>
+                    <div id="hints-display" class="text-2xl font-black leading-none">1</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="power-up-active-list" class="power-up-active-bar"></div>
+
+    <!-- TOUCH INVENTARIS ONDERAAN -->
+    <div class="control-panel">
+        <div class="inventory-controls">
+            <div class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">Jouw Power-ups (Tik om te gebruiken)</div>
+            <div class="flex gap-3">
+                <div id="slot-0" class="inventory-slot touch-btn" onclick="useInventoryItem(0)"><div class="key-label">1</div></div>
+                <div id="slot-1" class="inventory-slot touch-btn" onclick="useInventoryItem(1)"><div class="key-label">2</div></div>
+                <div id="slot-2" class="inventory-slot touch-btn" onclick="useInventoryItem(2)"><div class="key-label">3</div></div>
+                <div id="slot-3" class="inventory-slot touch-btn" onclick="useInventoryItem(3)"><div class="key-label">4</div></div>
+                <div id="slot-4" class="inventory-slot touch-btn" onclick="useInventoryItem(4)"><div class="key-label">5</div></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Start Menu -->
+    <div id="start-menu" class="modal">
+        <div class="mb-4 inline-block bg-blue-600 p-6 rounded-full text-white shadow-xl">
+            <svg class="w-12 h-12" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"></path></svg>
+        </div>
+        <h1 class="text-4xl font-black text-slate-800 mb-1">Boekhoud Sorteerder PRO</h1>
+        <p class="text-blue-600 font-bold text-sm uppercase tracking-[0.2em] mb-8">Volledige Touch Besturing</p>
+        
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-8 text-left">
+            <div class="instruction-card border-blue-200 bg-blue-50">
+                <h3 class="font-black text-blue-600 text-sm mb-2 flex items-center gap-2">
+                    <span class="bg-blue-600 text-white w-6 h-6 rounded-full flex items-center justify-center text-[10px]">1</span>
+                    TIK OM TE SORTEREN
+                </h3>
+                <p class="text-slate-700 text-xs leading-relaxed">
+                    Zie je een document vallen? <strong>Tik direct op de juiste map</strong> onderaan. Het document schiet er gelijk in!
+                </p>
+            </div>
+
+            <div class="instruction-card">
+                <h3 class="font-black text-slate-700 text-sm mb-2 flex items-center gap-2">
+                    <span class="bg-slate-800 text-white w-6 h-6 rounded-full flex items-center justify-center text-[10px]">2</span>
+                    HOT-STREAK
+                </h3>
+                <p class="text-slate-600 text-xs leading-relaxed">
+                    Sorteer <strong>4 documenten</strong> goed achter elkaar om een Power-up te winnen.
+                </p>
+            </div>
+
+            <div class="instruction-card">
+                <h3 class="font-black text-slate-700 text-sm mb-2 flex items-center gap-2">
+                    <span class="bg-slate-800 text-white w-6 h-6 rounded-full flex items-center justify-center text-[10px]">3</span>
+                    POWER-UPS
+                </h3>
+                <p class="text-slate-600 text-xs leading-relaxed">
+                    Tik op de <strong>icoontjes onderaan</strong> om je gewonnen hulpmiddelen (zoals de Tijdvriezer) in te zetten.
+                </p>
+            </div>
+
+            <div class="instruction-card bg-yellow-50 border-yellow-200">
+                <h3 class="font-black text-yellow-700 text-sm mb-2 flex items-center gap-2">
+                    <span class="bg-yellow-500 text-white w-6 h-6 rounded-full flex items-center justify-center text-[10px]">4</span>
+                    HINTS
+                </h3>
+                <p class="text-yellow-800 text-xs leading-relaxed">
+                    Kom je er niet uit? Gebruik een <strong>Hint</strong> rechtsboven om de juiste map te laten oplichten.
+                </p>
+            </div>
+        </div>
+
+        <button onclick="startGame()" class="touch-btn w-full bg-slate-800 text-white font-bold py-5 rounded-2xl shadow-xl hover:bg-slate-700 uppercase tracking-widest text-xl">Start de Training</button>
+    </div>
+
+    <!-- Level Up Modal -->
+    <div id="level-up-modal" class="modal hidden">
+        <h1 class="text-4xl font-black text-slate-800 mb-2">LEVEL UP!</h1>
+        <p id="level-title" class="text-2xl font-bold text-blue-600 mb-6 uppercase tracking-wider"></p>
+        <div id="stats-container" class="space-y-4 mb-8"></div>
+        <button onclick="resumeAfterLevelUp()" class="touch-btn w-full bg-slate-800 text-white font-bold py-5 rounded-2xl shadow-xl uppercase text-xl text-white">Naar het Volgende Level</button>
+    </div>
+
+    <!-- Game Over -->
+    <div id="game-over" class="modal hidden">
+        <h2 class="text-4xl font-black text-slate-800 mb-2 text-red-600">Sessie Beëindigd</h2>
+        <p id="final-score-text" class="text-xl text-slate-600 mb-8 font-medium"></p>
+        <button onclick="resetGame()" class="touch-btn w-full bg-blue-600 text-white font-bold py-5 rounded-2xl shadow-lg uppercase text-xl text-white">Opnieuw Proberen</button>
+    </div>
+</div>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const scoreEl = document.getElementById('score');
+    const levelEl = document.getElementById('level-display');
+    const comboEl = document.getElementById('combo-display');
+    const hintsEl = document.getElementById('hints-display');
+    const livesEl = document.getElementById('lives');
+    const startMenu = document.getElementById('start-menu');
+    const levelUpModal = document.getElementById('level-up-modal');
+    const gameOverMenu = document.getElementById('game-over');
+    const finalScoreText = document.getElementById('final-score-text');
+    const levelToast = document.getElementById('level-toast');
+    const errorToast = document.getElementById('error-toast');
+    const powerUpToast = document.getElementById('power-up-toast');
+    const damageFlash = document.getElementById('damage-flash');
+    const gameContainer = document.getElementById('game-container');
+    const activePowerupsContainer = document.getElementById('power-up-active-list');
+    const discoveryOverlay = document.getElementById('discovery-overlay');
+
+    let score = 0, lives = 3, level = 1, combo = 0, hints = 1;
+    let gameActive = false, isPaused = false;
+    let documents = [], folders = [], floatingTexts = [];
+    let inventory = []; 
+    let animationId, spawnTimeout;
+    let shakeTimer = 0;
+
+    let activeEffects = { star: 0, glasses: 0, freezer: 0, magnet: 0, pause: 0 };
+
+    const levelSettings = {
+        1: { speed: 1.2, interval: 4500 },
+        2: { speed: 1.3, interval: 4200 },
+        3: { speed: 1.4, interval: 3900 },
+        4: { speed: 1.5, interval: 3600 },
+        5: { speed: 1.6, interval: 3300 }
+    };
+
+    const categories = [
+        { id: 'verkoop', label: 'Verkoop', color: '#3b82f6', items: ['Verkoopfactuur', 'Credit-verkoopfactuur'] },
+        { id: 'inkoop', label: 'Inkoop', color: '#f59e0b', items: ['Inkoopfactuur', 'Credit-inkoopfactuur'] },
+        { id: 'kas', label: 'Kas', color: '#10b981', items: ['Contante betaling', 'Voorschot', 'Kasdeclaratie', 'Kasopname'] },
+        { id: 'bank', label: 'Bank', color: '#ef4444', items: ['Ontvangst klant', 'Pin bijschrijving', 'Rentebetaling', 'Betaling leverancier'] },
+        { id: 'memoriaal', label: 'Memoriaal', color: '#8b5cf6', items: ['Afschrijving', 'Correctie', 'Voorraadverschil'] },
+        { id: 'overige', label: 'Overige', color: '#6366f1', items: ['Offerte', 'Orderbevestiging', 'Pakbon'] },
+        { id: 'prullenbak', label: 'Prullenbak', color: '#475569', items: ['Reclamefolder', 'Privé post', 'Kladblaadje', 'Verlopen krant'] }
+    ];
+
+    const powerUpTypes = [
+        { id: 'star', label: 'Mario-ster', icon: '⭐', color: '#fbbf24', duration: 600, tip: 'Alles is nu goed! Tik op een willekeurig mapje.' },
+        { id: 'glasses', label: 'Scan-bril', icon: '👓', color: '#3b82f6', duration: 300, tip: 'De dagboeknamen staan nu tijdelijk op de documenten.' },
+        { id: 'freezer', label: 'Tijdvriezer', icon: '❄️', color: '#60a5fa', duration: 480, tip: 'Alles gaat 50% langzamer. Gebruik dit bij drukte!' },
+        { id: 'magnet', label: 'Magneet', icon: '🧲', color: '#f43f5e', duration: 480, tip: 'Documenten worden vanzelf naar de juiste kolom gezogen.' },
+        { id: 'life', label: 'Extra leven', icon: '❤️', color: '#ef4444', duration: 0, tip: 'Je hebt een extra hartje terugverdiend.' },
+        { id: 'hint', label: 'Hint', icon: '💡', color: '#facc15', duration: 0, tip: 'De juiste map licht nu even groen op.' },
+        { id: 'sorter', label: 'Sorteerder', icon: '⚙️', color: '#8b5cf6', duration: 0, tip: 'Ruimt direct de bovenste 3 documenten correct op.' }
+    ];
+
+    function resize() {
+        canvas.width = canvas.offsetWidth;
+        canvas.height = canvas.offsetHeight;
+        initFolders();
+    }
+
+    function initFolders() {
+        const folderWidth = canvas.width / categories.length;
+        // Mappen lager op het scherm voor meer speelruimte
+        folders = categories.map((cat, i) => ({
+            ...cat, x: i * folderWidth, y: canvas.height - 220, width: folderWidth, height: 110, 
+            flash: 0, errorFlash: 0, correctHintFlash: 0
+        }));
+    }
+
+    // Directe actie bij tikken op mapje
+    canvas.addEventListener('pointerdown', (e) => {
+        if (!gameActive || isPaused || documents.length === 0) return;
+        
+        const rect = canvas.getBoundingClientRect();
+        const touchX = e.clientX - rect.left;
+        const touchY = e.clientY - rect.top;
+
+        // Controleer of er in de mappen-zone wordt getikt
+        if (touchY > canvas.height - 250) {
+            const columnIndex = Math.floor(touchX / (canvas.width / categories.length));
+            if (columnIndex >= 0 && columnIndex < categories.length) {
+                const doc = documents[0];
+                const targetFolder = folders[columnIndex];
+                
+                // Verplaats document direct naar de map (trigger collision)
+                doc.x = targetFolder.x + (targetFolder.width / 2) - (doc.width / 2);
+                doc.y = targetFolder.y - 10;
+            }
+        }
+    });
+
+    class Document {
+        constructor() {
+            const cat = categories[Math.floor(Math.random() * categories.length)];
+            const config = levelSettings[level] || levelSettings[5];
+            this.category = cat.id;
+            this.text = cat.items[Math.floor(Math.random() * cat.items.length)];
+            this.color = '#ffffff';
+            this.width = canvas.width * 0.13; 
+            this.height = this.width * 1.3;
+            this.x = Math.random() * (canvas.width - this.width);
+            this.y = -this.height;
+            this.rotation = (Math.random() - 0.5) * 0.15;
+            this.speed = config.speed;
+            this.isHinted = false;
+        }
+
+        update() {
+            if (activeEffects.pause > 0 || isPaused) return;
+            let currentSpeed = this.speed;
+            if (activeEffects.freezer > 0) currentSpeed *= 0.5;
+            this.y += currentSpeed;
+
+            if (activeEffects.magnet > 0) {
+                const targetFolder = folders.find(f => f.id === this.category);
+                const targetX = targetFolder.x + targetFolder.width / 2 - this.width / 2;
+                this.x += (targetX - this.x) * 0.05;
+            }
+        }
+
+        draw() {
+            ctx.save();
+            ctx.translate(this.x + this.width / 2, this.y + this.height / 2);
+            ctx.rotate(this.rotation);
+            if (activeEffects.star > 0) { ctx.shadowColor = '#fbbf24'; ctx.shadowBlur = 25; }
+            else { ctx.shadowColor = 'rgba(0,0,0,0.1)'; ctx.shadowBlur = 15; }
+            
+            ctx.fillStyle = this.color;
+            ctx.beginPath(); ctx.roundRect(-this.width / 2, -this.height / 2, this.width, this.height, 10); ctx.fill();
+            
+            ctx.strokeStyle = '#f1f5f9'; ctx.lineWidth = 2;
+            for(let i = 0; i < 4; i++) {
+                ctx.beginPath(); ctx.moveTo(-this.width * 0.3, -this.height * 0.2 + (i * 15));
+                ctx.lineTo(this.width * 0.3, -this.height * 0.2 + (i * 15)); ctx.stroke();
+            }
+            
+            ctx.shadowBlur = 0; ctx.fillStyle = '#1e293b'; ctx.font = 'bold 13px Inter'; ctx.textAlign = 'center';
+            const words = this.text.split(' ');
+            if(words.length > 1 && this.text.length > 8) {
+                ctx.fillText(words[0], 0, this.height * 0.3);
+                ctx.fillText(words.slice(1).join(' '), 0, this.height * 0.3 + 18);
+            } else { ctx.fillText(this.text, 0, this.height * 0.38); }
+            
+            if (activeEffects.glasses > 0 || this.isHinted) {
+                ctx.fillStyle = '#3b82f6'; ctx.font = '800 14px Inter';
+                ctx.fillText(this.category.toUpperCase(), 0, -this.height / 2 - 12);
+            }
+            ctx.restore();
+        }
+    }
+
+    function showPowerUpDiscovery(type) {
+        document.getElementById('discovery-icon').innerText = type.icon;
+        document.getElementById('discovery-name').innerText = type.label;
+        document.getElementById('discovery-tip').innerText = type.tip;
+        discoveryOverlay.classList.add('active');
+        setTimeout(() => discoveryOverlay.classList.remove('active'), 3500);
+    }
+
+    function awardPowerUp(typeId) {
+        const type = typeId ? powerUpTypes.find(p => p.id === typeId) : powerUpTypes[Math.floor(Math.random() * powerUpTypes.length)];
+        if (type.id === 'hint') { hints++; updateHints(); showPowerUpDiscovery(type); return; }
+        if (type.id === 'life') { lives = Math.min(5, lives + 1); updateLives(); showPowerUpDiscovery(type); return; }
+        if (inventory.length < 5) { inventory.push({...type, uuid: Date.now() + '-' + Math.random()}); renderInventory(); showPowerUpDiscovery(type); }
+        else { showToast("🎒 Inventaris vol!", "power-up"); }
+    }
+
+    function useInventoryItem(index) {
+        if (!gameActive || isPaused || index >= inventory.length) return;
+        const item = inventory[index];
+        inventory.splice(index, 1);
+        renderInventory();
+        if (item.duration > 0) { activeEffects[item.id] = item.duration; showToast(`🚀 ${item.label}`, "power-up"); }
+        else if (item.id === 'sorter') {
+            for(let i=0; i<3; i++) { if(documents.length > 0) processCorrect(documents[0], folders.find(f => f.id === documents[0].category), false); }
+            showToast("⚙️ Sorteermachine!", "power-up");
+        }
+        updatePowerUpBar();
+    }
+
+    function renderInventory() {
+        for (let i = 0; i < 5; i++) {
+            const slot = document.getElementById(`slot-${i}`);
+            slot.innerHTML = `<div class="key-label">${i + 1}</div>`;
+            slot.classList.remove('filled');
+            if (inventory[i]) {
+                slot.classList.add('filled');
+                slot.innerHTML += `<span class="text-3xl">${inventory[i].icon}</span>`;
+            }
+        }
+    }
+
+    function checkLevelUp() {
+        const newLevel = Math.min(5, Math.floor(score / 100) + 1);
+        if (newLevel > level) {
+            const oldLevel = level; level = newLevel; levelEl.innerText = level;
+            hints++; updateHints(); showLevelUpModal(oldLevel, newLevel);
+        }
+    }
+
+    function showLevelUpModal(oldLvl, newLvl) {
+        isPaused = true;
+        document.getElementById('level-title').innerText = `Welkom in Level ${newLvl}`;
+        document.getElementById('stats-container').innerHTML = `
+            <div class="stat-card p-5 bg-white rounded-2xl border border-slate-200">
+                <div class="flex justify-between items-center">
+                    <span class="text-slate-400 font-bold uppercase text-xs">Valsnelheid:</span>
+                    <span class="text-2xl font-black text-blue-600">${levelSettings[newLvl].speed}x</span>
+                </div>
+            </div>
+            <div class="bg-yellow-50 p-4 rounded-xl border border-yellow-100 text-center shadow-inner">
+                <p class="text-yellow-800 font-bold text-sm">🎁 Beloning: +1 Hint (💡)</p>
+            </div>
+        `;
+        levelUpModal.classList.remove('hidden');
+    }
+
+    function resumeAfterLevelUp() {
+        levelUpModal.classList.add('hidden'); isPaused = false;
+        clearTimeout(spawnTimeout); spawnDocument();
+    }
+
+    function updatePowerUpBar() {
+        activePowerupsContainer.innerHTML = '';
+        Object.keys(activeEffects).forEach(key => {
+            if (activeEffects[key] > 0) {
+                const type = powerUpTypes.find(t => t.id === key);
+                const div = document.createElement('div');
+                div.className = 'bg-white px-4 py-2 rounded-full border-2 border-yellow-400 flex items-center gap-2 text-sm font-black shadow-md';
+                div.innerHTML = `<span>${type.icon}</span> <span>${Math.ceil(activeEffects[key] / 60)}s</span>`;
+                activePowerupsContainer.appendChild(div);
+            }
+        });
+    }
+
+    function useHint() {
+        if (!gameActive || hints <= 0 || documents.length === 0 || isPaused) return;
+        hints--; updateHints();
+        documents[0].isHinted = true;
+        const target = folders.find(f => f.id === documents[0].category);
+        target.correctHintFlash = 120;
+    }
+
+    function updateHints() { hintsEl.innerText = hints; }
+
+    function handleCombo(success) {
+        if (success) {
+            combo++; comboEl.innerText = `x${combo}`;
+            if (combo >= 4) comboEl.classList.add('combo-active');
+            if (combo % 4 === 0) awardPowerUp(); 
+        } else { combo = 0; comboEl.innerText = `x0`; comboEl.classList.remove('combo-active'); }
+    }
+
+    function processCorrect(doc, folder, updateCombo = true) {
+        score += 10; scoreEl.innerText = score; folder.flash = 20;
+        floatingTexts.push({ x: folder.x + folder.width / 2, y: folder.y - 10, text: "+10", color: "rgba(16, 185, 129, ", life: 50 });
+        if (updateCombo) handleCombo(true);
+        checkLevelUp();
+        const idx = documents.indexOf(doc); if (idx > -1) documents.splice(idx, 1);
+    }
+
+    function drawFolders() {
+        folders.forEach(folder => {
+            const isFlashing = folder.flash > 0;
+            const isError = folder.errorFlash > 0;
+            const isHinting = folder.correctHintFlash > 0;
+            let shakeX = 0;
+            if (isHinting) shakeX = Math.sin(folder.correctHintFlash * 0.8) * 10;
+            
+            const scale = isFlashing ? 1.1 : (isError ? 0.9 : 1.0);
+            ctx.save();
+            ctx.translate(folder.x + folder.width / 2 + shakeX, folder.y + folder.height / 2); 
+            ctx.scale(scale, scale);
+            ctx.translate(-(folder.x + folder.width / 2), -(folder.y + folder.height / 2));
+            
+            ctx.fillStyle = isError ? '#ef4444' : (isHinting ? '#10b981' : folder.color);
+            if (isFlashing) { ctx.shadowColor = folder.color; ctx.shadowBlur = 20; }
+            else if (isError) { ctx.shadowColor = '#ef4444'; ctx.shadowBlur = 30; }
+            else if (isHinting) { ctx.shadowColor = '#10b981'; ctx.shadowBlur = 40; }
+            
+            ctx.beginPath(); ctx.roundRect(folder.x + 3, folder.y + 15, folder.width - 6, folder.height - 20, 15); ctx.fill();
+            ctx.beginPath(); ctx.roundRect(folder.x + 10, folder.y + 5, folder.width * 0.6, 20, 6); ctx.fill();
+            
+            ctx.fillStyle = 'white'; ctx.font = isFlashing || isError || isHinting ? '800 15px Inter' : 'bold 12px Inter'; ctx.textAlign = 'center';
+            const words = folder.label.split(' ');
+            if (words.length > 1) { ctx.fillText(words[0], folder.x + folder.width / 2, folder.y + folder.height / 2 + 10); ctx.fillText(words[1], folder.x + folder.width / 2, folder.y + folder.height / 2 + 28); }
+            else { ctx.fillText(folder.label, folder.x + folder.width / 2, folder.y + folder.height / 2 + 18); }
+            
+            ctx.restore();
+            if (folder.flash > 0) folder.flash--; if (folder.errorFlash > 0) folder.errorFlash--;
+            if (folder.correctHintFlash > 0) folder.correctHintFlash--;
+        });
+    }
+
+    function showToast(text, type) {
+        const el = type === 'level' ? levelToast : (type === 'error' ? errorToast : powerUpToast);
+        el.innerText = text; el.style.opacity = '1'; el.style.transform = 'translate(-50%, -50%) scale(1.1)';
+        setTimeout(() => { el.style.opacity = '0'; el.style.transform = 'translate(-50%, -50%) scale(0.9)'; }, 1500);
+    }
+
+    function spawnDocument() {
+        if (!gameActive || isPaused) return;
+        documents.push(new Document());
+        const config = levelSettings[level] || levelSettings[5];
+        let interval = config.interval;
+        if (activeEffects.star > 0) interval *= 0.8;
+        spawnTimeout = setTimeout(spawnDocument, interval);
+    }
+
+    function update() {
+        if (!gameActive) return;
+        if (shakeTimer > 0) {
+            const intensity = 12;
+            gameContainer.style.transform = `translate(${(Math.random()-0.5)*intensity}px, ${(Math.random()-0.5)*intensity}px)`;
+            shakeTimer--;
+        } else { gameContainer.style.transform = 'translate(0, 0)'; }
+
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        drawFolders();
+
+        if (!isPaused) {
+            Object.keys(activeEffects).forEach(k => { if (activeEffects[k] > 0) activeEffects[k]--; });
+            updatePowerUpBar();
+        }
+
+        for (let i = floatingTexts.length - 1; i >= 0; i--) {
+            const ft = floatingTexts[i]; ft.y -= 1.2; ft.life--;
+            ctx.fillStyle = ft.color + (ft.life / 50) + ")";
+            ctx.font = 'bold 24px Inter'; ctx.textAlign = 'center'; ctx.fillText(ft.text, ft.x, ft.y);
+            if (ft.life <= 0) floatingTexts.splice(i, 1);
+        }
+
+        for (let i = documents.length - 1; i >= 0; i--) {
+            const doc = documents[i]; doc.update(); doc.draw();
+            if (doc.y + doc.height > canvas.height - 220) {
+                const centerDoc = doc.x + doc.width / 2;
+                const folderIndex = Math.floor(centerDoc / (canvas.width / categories.length));
+                const targetFolder = folders[folderIndex];
+                if (activeEffects.star > 0 || (targetFolder && doc.category === targetFolder.id)) { processCorrect(doc, targetFolder || folders[0]); }
+                else {
+                    lives--; updateLives(); handleCombo(false);
+                    damageFlash.style.opacity = "1"; setTimeout(() => damageFlash.style.opacity = "0", 150);
+                    shakeTimer = 15; showToast("❌ FOUT!", "error");
+                    if (targetFolder) targetFolder.errorFlash = 20;
+                    const correctFolder = folders.find(f => f.id === doc.category);
+                    if (correctFolder) correctFolder.correctHintFlash = 60;
+                    if (lives <= 0) endGame();
+                    documents.splice(i, 1);
+                }
+            }
+        }
+        animationId = requestAnimationFrame(update);
+    }
+
+    function updateLives() { livesEl.innerText = "❤️".repeat(lives); }
+
+    function startGame() {
+        gameActive = true; isPaused = false;
+        startMenu.classList.add('hidden'); gameOverMenu.classList.add('hidden'); levelUpModal.classList.add('hidden');
+        score = 0; lives = 3; level = 1; combo = 0; hints = 1; inventory = [];
+        documents = []; floatingTexts = [];
+        Object.keys(activeEffects).forEach(k => activeEffects[k] = 0);
+        scoreEl.innerText = "0"; levelEl.innerText = "1"; comboEl.innerText = "x0";
+        updateHints(); updateLives(); updatePowerUpBar(); renderInventory();
+        spawnDocument(); update();
+    }
+
+    function endGame() {
+        gameActive = false; cancelAnimationFrame(animationId);
+        clearTimeout(spawnTimeout);
+        gameOverMenu.classList.remove('hidden');
+        finalScoreText.innerText = `Je hebt een score van ${score} behaald. Goed gewerkt!`;
+    }
+
+    function resetGame() { startGame(); }
+
+    window.addEventListener('keydown', (e) => {
+        if (!gameActive || isPaused) return;
+        if (['1', '2', '3', '4', '5'].includes(e.key)) { useInventoryItem(parseInt(e.key) - 1); return; }
+        // Pijltjes werken nog steeds als fallback
+        if (documents.length === 0) return;
+        if (e.key === 'ArrowLeft') documents[0].x = Math.max(0, documents[0].x - 60);
+        else if (e.key === 'ArrowRight') documents[0].x = Math.min(canvas.width - documents[0].width, documents[0].x + 60);
+        else if (e.key === 'ArrowDown') documents[0].y += 150;
+    });
+
+    window.addEventListener('resize', resize);
+    resize();
+</script>
+</body>
+</html>
