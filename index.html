@@ -3,17 +3,19 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
-    <title>Boekhoud Sorteerder PRO – Documentsoorteerder</title>
-    <link rel="icon" type="image/png" href="assets/logo-westpoort.png">
-    <link rel="apple-touch-icon" href="assets/logo-westpoort.png">
+    <title>Boekhoud Sorteerder PRO – ROC van Amsterdam</title>
+    <link rel="icon" href="assets/favicon-rocva.ico" sizes="any">
+    <link rel="icon" type="image/svg+xml" href="assets/logo-rocva.svg">
+    <link rel="apple-touch-icon" href="assets/logo-rocva.svg">
     <script src="https://cdn.tailwindcss.com"></script>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800;900&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@500;600;700;800;900&display=swap" rel="stylesheet">
     <style>
         html, body { margin: 0; height: 100%; }
         body {
-            font-family: 'Inter', sans-serif;
+            font-family: 'Figtree', Helvetica, Arial, sans-serif;
             overflow: hidden;
-            background-color: #e2e8f0;
+            background-color: #EAEDF1;
+            color: #36404D;
             touch-action: none;
             user-select: none;
             -webkit-user-select: none;
@@ -25,8 +27,9 @@
             height: 100dvh;
             max-width: 1600px;
             margin: 0 auto;
-            background: linear-gradient(to bottom, #f8fafc, #e2e8f0);
-            box-shadow: 0 0 50px rgba(0,0,0,0.08);
+            border-top: 5px solid #ED1A3B;
+            background: linear-gradient(to bottom, #F4F5F7, #EAEDF1);
+            box-shadow: 0 0 50px rgba(54,64,77,0.10);
             overflow: hidden;
         }
         canvas { display: block; position: absolute; top: 0; left: 0; }
@@ -1239,12 +1242,12 @@ function showMenu() {
     G.effects = { star: 0, glasses: 0, freezer: 0, magnet: 0 };
     layout(); setupHud(); updatePowerUpBar();
     showModal(`
-        <img src="assets/logo-westpoort.png" alt="MBO College Westpoort" class="mb-3 inline-block w-24 h-24 rounded-2xl shadow-xl">
-        <div class="text-xs font-black uppercase tracking-widest text-red-600 mb-1">MBO College Westpoort · Retail</div>
-        <h1 class="text-4xl font-black text-slate-800 mb-1">Boekhoud Sorteerder PRO</h1>
-        <p class="text-blue-600 font-bold text-sm uppercase tracking-[0.2em] mb-6">Sorteer elk document in het juiste dagboek</p>
+        <img src="assets/logo-rocva.svg" alt="ROC van Amsterdam" class="mb-3 inline-block h-16 w-auto rounded-xl border border-slate-200 bg-white shadow-lg">
+        <div class="text-xs font-black uppercase tracking-widest mb-1" style="color:#ED1A3B">ROC van Amsterdam · Retail &amp; Ondernemerschap</div>
+        <h1 class="text-4xl font-black mb-1" style="color:#36404D">Boekhoud Sorteerder PRO</h1>
+        <p class="font-bold text-sm uppercase tracking-[0.18em] mb-6" style="color:#52677F">Sorteer elk document in het juiste dagboek</p>
         <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-5">
-            <div class="mode-card" style="background:linear-gradient(135deg,#2563eb,#1e40af)" onclick="startGame('classic')">
+            <div class="mode-card" style="background:linear-gradient(135deg,#ED1A3B,#C10D1A)" onclick="startGame('classic')">
                 <div class="text-4xl mb-2">🎓</div><div class="text-xl font-black">Klassiek</div>
                 <div class="text-sm opacity-90 mt-1">10 levels die steeds moeilijker worden, met aan het eind de <b>eindbaas</b>. Je hebt ${settings.lives} ${settings.lives === 1 ? 'leven' : 'levens'}.</div>
             </div>
