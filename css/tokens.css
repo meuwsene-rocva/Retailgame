@@ -1,0 +1,94 @@
+/* =====================================================================
+   Boekhoud Sorteerder PRO — "Administratiekantoor Westpoort" Tokens
+   ROC van Amsterdam · MBO College Westpoort (Retail & Ondernemerschap)
+   ===================================================================== */
+:root {
+    /* Institutional Brand & High-Contrast Classroom Ink */
+    --brand-westpoort: hsl(351, 100%, 50%);  /* #FF0126 exact logo-westpoort.png match */
+    --brand-red:       hsl(351, 85%, 52%);   /* #ED1A3B primary studio accent */
+    --brand-red-deep:  hsl(351, 87%, 38%);   /* #B50D26 pressed bevel */
+    --brand-red-tint:  hsl(351, 88%, 96%);   /* #FEF1F3 warm tint */
+
+    --ink-strong:      hsl(214, 30%, 15%);   /* #1B2432 >13:1 AAA smartboard legibility */
+    --ink-body:        hsl(214, 22%, 28%);   /* #384557 */
+    --ink-muted:       hsl(214, 15%, 44%);   /* #5F6F82 */
+    --ink-soft:        hsl(214, 14%, 60%);   /* #8A97A8 */
+
+    /* Warm Sunlit Studio Surfaces & Stationery Paper Stocks */
+    --wall-top:        hsl(39, 38%, 96%);    /* #FAF6EE warm sunlit plaster */
+    --wall-bottom:     hsl(35, 25%, 89%);    /* #EAE3D7 studio depth */
+    --sheet-ivory:     hsl(40, 43%, 98%);    /* #FCFBF7 modal & ledger sheet */
+    --surface-warm:    hsl(38, 30%, 94%);    /* #F4EFE6 subtle inset panel */
+    --surface-raised:  hsl(0, 0%, 100%);     /* #FFFFFF crisp card stock */
+
+    --desk-oak:        hsl(31, 32%, 78%);    /* #D9C8B4 sorting table plane */
+    --desk-oak-lip:    hsl(28, 34%, 63%);    /* #C1A383 3D front shelf bevel */
+    --desk-oak-shadow: hsl(26, 30%, 46%);    /* #997652 under-lip shadow */
+    --drawer-slate:    hsl(215, 25%, 21%);   /* #283443 recessed desk tray */
+    --drawer-well:     hsl(215, 28%, 16%);   /* #1D2733 empty slot recess */
+
+    --paper-bond:      hsl(42, 50%, 98.5%);  /* #FDFCF8 A4 invoice bond */
+    --paper-thermal:   hsl(48, 33%, 95.5%);  /* #F7F5EC cash register roll */
+    --paper-kraft:     hsl(35, 48%, 90%);    /* #F2E6D2 manila dossier */
+    --paper-ruled:     hsl(220, 33%, 97.5%); /* #F6F8FC memoriaal ledger */
+
+    /* 7 Curated Dutch Ledger Bookcloth Palettes (Zero neon violet) */
+    --cat-verkoop:     hsl(217, 78%, 46%);   /* #1A62D6 Cobalt Ledger Blue */
+    --cat-inkoop:      hsl(31, 86%, 43%);    /* #CC700F Warm Kraft Ochre */
+    --cat-kas:         hsl(156, 78%, 33%);   /* #12965E Register Emerald */
+    --cat-bank:        hsl(351, 80%, 47%);   /* #D81835 Westpoort Bank Crimson */
+    --cat-memoriaal:   hsl(234, 54%, 44%);   /* #3340AC Deep Archival Indigo */
+    --cat-overige:     hsl(188, 78%, 33%);   /* #128596 Harbour Petrol Teal */
+    --cat-prullenbak:  hsl(213, 19%, 36%);   /* #4A5B6E Brushed Galvanized Steel */
+
+    /* Semantic Status Colors */
+    --ok-emerald:      hsl(156, 76%, 32%);   /* #138F5B */
+    --ok-tint:         hsl(152, 55%, 94%);   /* #E6F8EF */
+    --warn-amber:      hsl(36, 92%, 44%);    /* #D78209 */
+    --warn-gold:       hsl(43, 96%, 54%);    /* #FACC15 */
+    --warn-tint:       hsl(45, 92%, 94%);    /* #FEF8E1 */
+    --err-crimson:     hsl(351, 80%, 46%);   /* #D31733 */
+    --err-tint:        hsl(351, 85%, 95%);   /* #FDECEF */
+    --team-blue:       hsl(221, 83%, 48%);   /* #1554E0 */
+    --team-orange:     hsl(21, 90%, 46%);    /* #DF560C */
+
+    /* Typography */
+    --font-sans: 'Figtree', 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', 'Cascadia Mono', 'Consolas', monospace;
+
+    /* Neutral Physical Elevation & Hairlines (No colored outlines) */
+    --hairline:        hsla(214, 24%, 18%, 0.10);
+    --hairline-strong: hsla(214, 24%, 18%, 0.18);
+    --shadow-sm:       0 1px 2px rgba(27, 36, 50, 0.06), 0 3px 8px rgba(27, 36, 50, 0.06);
+    --shadow-card:     0 2px 4px rgba(27, 36, 50, 0.06), 0 10px 24px -6px rgba(27, 36, 50, 0.14);
+    --shadow-lifted:   0 6px 14px rgba(27, 36, 50, 0.10), 0 18px 34px -8px rgba(27, 36, 50, 0.22);
+    --shadow-modal:    0 28px 60px -14px rgba(20, 27, 38, 0.34), 0 4px 16px rgba(20, 27, 38, 0.10);
+
+    /* Radii & Z-Index Scale */
+    --radius-xs: 6px;
+    --radius-sm: 10px;
+    --radius-md: 14px;
+    --radius-lg: 20px;
+    --radius-xl: 26px;
+
+    --z-canvas:   1;
+    --z-a11y:     10;
+    --z-hud:      30;
+    --z-buffs:    35;
+    --z-dock:     45;
+    --z-vignette: 55;
+    --z-banner:   120;
+    --z-toast:    150;
+    --z-modal:    200;
+
+    /* Layout Metrics */
+    --topbar-h: 54px;
+    --dock-h:   52px;
+}
+
+@media (max-height: 720px) {
+    :root {
+        --topbar-h: 48px;
+        --dock-h:   46px;
+    }
+}
