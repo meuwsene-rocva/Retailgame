@@ -378,9 +378,13 @@
     }
 
     function startBoss() {
+        if (DSort.Input && DSort.Input.cancelActiveDrags) DSort.Input.cancelActiveDrags();
         G.boss = { active: true, toSpawn: 20, total: 20 };
         G.bossMood = 'inspecting';
-        if (G.lanes[0]) G.lanes[0].spawnAcc = 0;
+        if (G.lanes[0]) {
+            G.lanes[0].docs = [];
+            G.lanes[0].spawnAcc = 0;
+        }
         DSort.Sound.boss();
         if (!reducedMotion()) G.shake = 18;
         DSort.Renderer.layout(G, DSort.settings);
@@ -435,6 +439,7 @@
             DSort.UI.toast(item.label, 'power');
             wakeLoop();
         } else if (item.id === 'sorter') {
+            let booked = 0;
             for (let i = 0; i < 3; i++) {
                 const d = targetDoc(lane);
                 if (!d) break;
@@ -442,10 +447,11 @@
                 if (!f) break;
                 const delay = reducedMotion() ? 0 : i * 5;
                 launchFlyer(d, f, delay);
+                booked++;
                 resolve(lane, d, f.cat.id, false, { force: true, noCombo: true, delayFrames: delay });
                 if (!G.running) break;
             }
-            if (G.running) DSort.UI.toast('Sorteermachine: 3 geboekt!', 'power');
+            if (G.running) DSort.UI.toast(`Sorteermachine: ${booked} geboekt!`, 'power');
         }
     }
 
@@ -730,6 +736,7 @@
         DSort.Sound.init();
         DSort.Sound.click();
         if (DSort.Input && DSort.Input.cancelActiveDrags) DSort.Input.cancelActiveDrags();
+        if (DSort.UI && DSort.UI.clearTransientBanners) DSort.UI.clearTransientBanners();
         DSort.UI.hideModal();
 
         G.mode = mode || 'classic';

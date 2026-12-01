@@ -42,20 +42,28 @@
         if (!G) return;
         const playing = G.running;
 
+        const inBoss = !!(G.boss && G.boss.active);
+        const hasCenterHud = playing && (G.mode === 'race' || G.mode === 'duo' || inBoss);
+
         vis('studio-topbar', playing, 'flex');
         vis('hud-single', playing && G.mode !== 'duo', 'flex');
         vis('hud-duo-brand', playing && G.mode === 'duo', 'flex');
         vis('hud-duo', playing && G.mode === 'duo', 'flex');
         vis('duo-vs-badge', playing && G.mode === 'duo', 'flex');
-        vis('hud-center', playing, 'flex');
+        vis('hud-center', hasCenterHud, 'flex');
         vis('hud-right-game', playing, 'flex');
+
+        const levelPill = document.querySelector('#hud-single .level-pill');
+        if (levelPill) {
+            levelPill.style.display = (playing && G.mode !== 'duo' && !inBoss) ? 'flex' : 'none';
+        }
 
         vis('inventory-panel', playing && G.mode !== 'duo' && settings.powerups, 'flex');
         vis('power-up-active-list', playing && G.mode !== 'duo', 'flex');
         vis('timer', playing && (G.mode === 'race' || G.mode === 'duo'), 'inline-flex');
         vis('lives-box', playing && G.mode === 'classic', 'flex');
         vis('hint-btn', playing && G.mode !== 'duo', 'inline-flex');
-        vis('boss-bar', playing && G.boss && G.boss.active, 'flex');
+        vis('boss-bar', playing && inBoss, 'flex');
 
         const pauseBtn = $('pause-btn');
         if (pauseBtn && DSort.Graphics && !pauseBtn.dataset.ready) {
@@ -80,16 +88,21 @@
         const G = DSort.G;
         const settings = DSort.settings || DSort.DEFAULT_SETTINGS;
         if (!G || !G.lanes || !G.lanes.length) return;
+        const inBoss = !!(G.boss && G.boss.active);
 
         if (G.mode !== 'duo') {
             const l = G.lanes[0];
             if ($('score')) $('score').textContent = String(l.score);
             if ($('level-display')) {
-                $('level-display').textContent = G.boss.active ? '10' : String(G.level);
+                $('level-display').textContent = inBoss ? '10' : String(G.level);
+            }
+
+            const levelPill = document.querySelector('#hud-single .level-pill');
+            if (levelPill) {
+                levelPill.style.display = (G.running && !inBoss) ? 'flex' : 'none';
             }
 
             // Level x/10 progress bar
-            const inBoss = !!G.boss.active;
             const stepInLevel = inBoss
                 ? Math.max(0, G.boss.total - G.boss.toSpawn - l.docs.length)
                 : (l.correct % 10);
@@ -127,7 +140,7 @@
             if ($('hints-display')) $('hints-display').textContent = String(G.hints);
             if ($('hint-btn')) $('hint-btn').disabled = G.hints <= 0;
 
-            if (G.boss.active) {
+            if (inBoss) {
                 const done = Math.max(0, G.boss.total - G.boss.toSpawn - l.docs.length);
                 if ($('boss-count')) $('boss-count').textContent = `${done}/${G.boss.total}`;
                 if ($('boss-fill')) $('boss-fill').style.width = `${Math.max(0, (done / G.boss.total) * 100)}%`;
@@ -168,7 +181,8 @@
                 }
             }
         }
-        vis('boss-bar', G.running && G.boss && G.boss.active, 'flex');
+        vis('boss-bar', G.running && inBoss, 'flex');
+        vis('hud-center', G.running && (G.mode === 'race' || G.mode === 'duo' || inBoss), 'flex');
     }
 
     function updateTimerHud() {
@@ -253,6 +267,17 @@
         }, 1450);
     }
 
+    function clearTransientBanners() {
+        clearTimeout(bannerTimer);
+        clearTimeout(toastTimer);
+        bannerTimer = null;
+        toastTimer = null;
+        const banner = $('discovery-banner');
+        if (banner) banner.classList.remove('active');
+        const toastEl = $('toast');
+        if (toastEl) toastEl.classList.remove('visible');
+    }
+
     function flashDamage() {
         if (DSort.reducedMotion && DSort.reducedMotion()) return;
         const el = $('damage-flash');
@@ -285,6 +310,11 @@
             DSort.G.modalKind = normalizedKind;
             if (DSort.G.running) DSort.G.paused = true;
         }
+
+        const focusTarget = $('hs-name') || $('modal-primary-btn');
+        if (focusTarget && typeof focusTarget.focus === 'function') {
+            try { focusTarget.focus({ preventScroll: true }); } catch (e) {}
+        }
     }
 
     function hideModal() {
@@ -300,6 +330,7 @@
     //  3. Start Hero Screen, Pause, Mistake Explain, Level-Up & Boss Intro
     // -----------------------------------------------------------------
     function showMenu() {
+        clearTransientBanners();
         const G = DSort.G;
         const settings = DSort.settings || DSort.DEFAULT_SETTINGS;
         if (G) {
@@ -587,7 +618,7 @@
             return `<div class="podium-step ${cls}">
                 <div class="podium-rank">${Gfx.uiIconSvg(medalName, 18)}<span>${rankLabel}</span></div>
                 <div class="podium-name">${DSort.esc(e.name)}</div>
-                <div class="podium-score mono">${e.score} pt</div>
+                <div class="podium-score mono">${DSort.esc(String(e.score))} pt</div>
             </div>`;
         };
         return `<div class="podium-row">
@@ -615,9 +646,9 @@
                         return `<tr class="${i === highlight ? 'me' : ''}">
                             <td><span style="display:inline-flex;align-items:center;gap:4px">${rankBadge}</span></td>
                             <td><span style="display:inline-flex;align-items:center;gap:5px">${DSort.esc(e.name)}${e.win ? Gfx.uiIconSvg('trophy', 15) : ''}</span></td>
-                            <td class="mono">${e.score}</td>
-                            <td class="mono">${e.level}</td>
-                            <td class="mono">${e.acc}%</td>
+                            <td class="mono">${DSort.esc(String(e.score))}</td>
+                            <td class="mono">${DSort.esc(String(e.level))}</td>
+                            <td class="mono">${DSort.esc(String(e.acc))}%</td>
                             <td style="font-size:12px;color:var(--ink-muted)">${DSort.esc(e.date)}</td>
                         </tr>`;
                     }).join('')}
@@ -716,7 +747,9 @@
         if (oldPodium) oldPodium.remove();
         const form = $('hs-form');
         if (form) {
-            form.innerHTML = `<div style="font-weight:900;margin-bottom:8px">Opgeslagen! Je staat op plaats ${idx + 1}.</div>${scoreTable(G.mode, idx)}`;
+            form.className = '';
+            form.style.marginBottom = '14px';
+            form.innerHTML = `<div class="callout-ok" style="font-weight:900;margin-bottom:12px">Opgeslagen! Je staat op plaats ${idx + 1}.</div>${scoreTable(G.mode, idx)}`;
         }
     }
 
@@ -1015,6 +1048,7 @@
         renderInventory,
         showPowerUpBanner,
         toast,
+        clearTransientBanners,
         flashDamage,
         showModal,
         hideModal,

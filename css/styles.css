@@ -122,8 +122,8 @@ body {
 }
 
 .topbar-left {
-    flex: 1 1 auto;
-    min-width: 0;
+    flex: 1 1 0;
+    min-width: max-content;
 }
 
 .topbar-center {
@@ -132,7 +132,8 @@ body {
 }
 
 .topbar-right {
-    flex: 1 1 auto;
+    flex: 1 1 0;
+    min-width: max-content;
     justify-content: flex-end;
 }
 
@@ -287,7 +288,7 @@ body {
     padding: 3px 12px 3px 6px;
     height: 44px;
     box-shadow: var(--shadow-sm);
-    min-width: clamp(230px, 28vw, 390px);
+    min-width: clamp(210px, 26vw, 380px);
 }
 
 .boss-hud-avatar {
@@ -300,6 +301,12 @@ body {
     align-items: center;
     justify-content: center;
     overflow: hidden;
+}
+
+.boss-hud-avatar svg {
+    width: 100%;
+    height: 100%;
+    display: block;
 }
 
 .boss-hud-body {
@@ -1463,6 +1470,140 @@ table.hs tr.me td {
     .stat-pill, .combo-pennant, .timer-pill, .lives-pill, .hint-btn, .icon-btn { height: 52px; }
     .icon-btn { width: 52px; }
     .modal { width: min(1240px, 90vw); padding: 40px; }
+}
+
+@media (max-width: 1120px) {
+    .studio-topbar {
+        padding: 0 10px;
+        gap: 8px;
+    }
+    .topbar-left,
+    .topbar-center,
+    .topbar-right {
+        gap: 6px;
+    }
+    .stat-pill {
+        padding: 3px 9px;
+    }
+    .level-pill {
+        min-width: 104px;
+    }
+    .combo-pennant {
+        padding: 0 10px 0 9px;
+        gap: 5px;
+    }
+    .boss-hud {
+        min-width: clamp(190px, 24vw, 290px);
+        padding: 3px 10px 3px 5px;
+        gap: 8px;
+    }
+    .boss-hud-body {
+        min-width: 132px;
+    }
+    .lives-pill {
+        padding: 0 8px;
+        gap: 5px;
+    }
+    #lives-box > .stat-label {
+        display: none;
+    }
+    .hint-btn {
+        padding: 0 10px;
+        gap: 5px;
+    }
+}
+
+@media (max-width: 900px) {
+    .studio-topbar {
+        padding: 0 8px;
+        gap: 6px;
+    }
+    .topbar-left,
+    .topbar-center,
+    .topbar-right {
+        gap: 4px;
+    }
+    .topbar-logo {
+        width: 30px;
+        height: 30px;
+        min-width: 30px;
+        border-radius: 7px;
+    }
+    .stat-pill,
+    .combo-pennant,
+    .timer-pill,
+    .lives-pill,
+    .hint-btn,
+    .icon-btn {
+        height: 34px;
+    }
+    .icon-btn {
+        width: 34px;
+    }
+    .stat-pill {
+        padding: 2px 7px;
+    }
+    .stat-label {
+        font-size: 8.5px;
+        letter-spacing: 0.04em;
+    }
+    .stat-val {
+        font-size: 14px;
+    }
+    .level-pill {
+        min-width: 86px;
+        gap: 3px;
+    }
+    .level-step {
+        font-size: 9.5px;
+    }
+    .combo-pennant {
+        padding: 0 7px;
+        gap: 4px;
+    }
+    .timer-pill {
+        min-width: 72px;
+        padding: 3px 10px;
+        font-size: 16px;
+    }
+    .boss-hud {
+        min-width: clamp(160px, 22vw, 236px);
+        height: 36px;
+        padding: 2px 7px 2px 4px;
+        gap: 6px;
+    }
+    .boss-hud-avatar {
+        width: 28px;
+        height: 28px;
+        border-radius: 6px;
+    }
+    .boss-hud-body {
+        min-width: 116px;
+        gap: 3px;
+    }
+    .boss-hud-head {
+        font-size: 8.5px;
+        letter-spacing: 0.03em;
+        gap: 4px;
+        white-space: nowrap;
+    }
+    .lives-pill {
+        padding: 0 6px;
+    }
+    .lives-row {
+        gap: 2px;
+    }
+    .lives-row svg {
+        width: 15px;
+        height: 15px;
+    }
+    #hint-btn > span:nth-child(2) {
+        display: none;
+    }
+    .hint-btn {
+        padding: 0 7px;
+        gap: 4px;
+    }
 }
 
 @media (max-width: 860px) {

@@ -271,7 +271,7 @@
             </g>
 
             <!-- Fanned A4 Invoice Sheet -->
-            <g transform="translate(188, 24) rotate(-6)">
+            <g transform="translate(178, 22) rotate(-6)">
                 <rect x="0" y="0" width="92" height="118" rx="5" fill="#FDFCF8" stroke="#D5CFC4" stroke-width="1.2"/>
                 <rect x="0" y="0" width="92" height="20" rx="4" fill="#263244"/>
                 <text x="9" y="13" font-size="8" font-weight="800" fill="#FFFFFF" font-family="JetBrains Mono,monospace">FACTUUR</text>
@@ -279,12 +279,12 @@
                 <rect x="10" y="41" width="66" height="4.5" rx="2" fill="#64748B"/>
                 <line x1="10" y1="62" x2="82" y2="62" stroke="#E2E8F0" stroke-width="2"/>
                 <line x1="10" y1="72" x2="82" y2="72" stroke="#E2E8F0" stroke-width="2"/>
-                <rect x="40" y="86" width="42" height="18" rx="3" fill="#F1F5F9"/>
-                <text x="61" y="98" text-anchor="middle" font-size="7.5" font-weight="800" fill="#1B2432" font-family="JetBrains Mono,monospace">BTW 21%</text>
+                <rect x="12" y="84" width="48" height="18" rx="3" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="0.8"/>
+                <text x="36" y="96" text-anchor="middle" font-size="7.5" font-weight="800" fill="#1B2432" font-family="JetBrains Mono,monospace">BTW 21%</text>
             </g>
 
             <!-- Serrated Thermal Kassabon -->
-            <g transform="translate(268, 42) rotate(8)">
+            <g transform="translate(274, 42) rotate(8)">
                 <polygon points="0,4 8,0 16,4 24,0 32,4 40,0 48,4 56,0 64,4 64,104 56,108 48,104 40,108 32,104 24,108 16,104 8,108 0,104" fill="#F7F5EC" stroke="#D5CFC0" stroke-width="1"/>
                 <text x="32" y="19" text-anchor="middle" font-size="7" font-weight="800" fill="#1B2432" font-family="JetBrains Mono,monospace">KASSABON</text>
                 <line x1="8" y1="26" x2="56" y2="26" stroke="#94A3B8" stroke-dasharray="3,2"/>
@@ -300,7 +300,7 @@
             </g>
 
             <!-- Angled Rubber Stamp Impression -->
-            <g transform="translate(198, 130) rotate(-11)">
+            <g transform="translate(196, 134) rotate(-11)">
                 <rect x="0" y="0" width="76" height="24" rx="4" fill="#FCFBF7" fill-opacity="0.92" stroke="#12965E" stroke-width="2.4"/>
                 <text x="38" y="15.5" text-anchor="middle" font-size="9.5" font-weight="900" fill="#12965E" font-family="JetBrains Mono,monospace">GEBOEKT</text>
             </g>
@@ -552,12 +552,56 @@
     // -----------------------------------------------------------------
     //  6. Text Wrapping & Fitting Utilities (Pre-computed per sprite)
     // -----------------------------------------------------------------
+    const COMPOUND_STEMS = [
+        'leverancier', 'factuur', 'collectie', 'declaratie', 'afschrift',
+        'betalingen', 'bijschrijving', 'schrijving', 'geschreven', 'dienst',
+        'verschil', 'boeking', 'journaalpost', 'post', 'voorstel',
+        'bevestiging', 'contract', 'folder', 'blaadje', 'schappen',
+        'lijstje', 'kaart', 'actie', 'order', 'markt', 'pand', 'nota'
+    ];
+
+    function splitOversizedToken(ctx, tokStr, maxW, depth = 0) {
+        if (!tokStr || ctx.measureText(tokStr).width <= maxW || tokStr.length < 7 || depth >= 3) {
+            return [tokStr];
+        }
+        const trailingHyphen = tokStr.endsWith('-');
+        const core = trailingHyphen ? tokStr.slice(0, -1) : tokStr;
+        const lower = core.toLowerCase();
+
+        // 1. Prefer natural Dutch compound-word stem boundaries
+        let splitIdx = -1;
+        for (const stem of COMPOUND_STEMS) {
+            const pos = lower.lastIndexOf(stem);
+            if (pos >= 3 && pos <= core.length - 3) {
+                splitIdx = pos;
+                break;
+            }
+        }
+        // 2. Fallback mid-word hyphenation for extra-long single stems on tiny cards
+        if (splitIdx < 3 && core.length >= 8) {
+            splitIdx = Math.max(3, Math.min(core.length - 3, Math.ceil(core.length * 0.52)));
+        }
+        if (splitIdx < 3) return [tokStr];
+
+        const left = core.slice(0, splitIdx) + '-';
+        const right = core.slice(splitIdx) + (trailingHyphen ? '-' : '');
+        return [
+            ...splitOversizedToken(ctx, left, maxW, depth + 1),
+            ...splitOversizedToken(ctx, right, maxW, depth + 1)
+        ];
+    }
+
     function wrapText(ctx, text, maxW) {
         const tokens = [];
         String(text || '').split(' ').forEach(word => {
+            if (!word) return;
             const parts = word.split('-');
             parts.forEach((p, idx) => {
-                tokens.push({ s: idx < parts.length - 1 ? p + '-' : p, space: idx === 0 });
+                const raw = idx < parts.length - 1 ? p + '-' : p;
+                const pieces = splitOversizedToken(ctx, raw, maxW, 0);
+                pieces.forEach((piece, pIdx) => {
+                    tokens.push({ s: piece, space: idx === 0 && pIdx === 0 });
+                });
             });
         });
         const lines = [];
@@ -578,14 +622,28 @@
     function fitTextBlock(ctx, text, maxW, baseSize, minSize, weight, family, maxLines) {
         let size = baseSize;
         let lines = [];
-        for (let step = 0; step < 8; step++) {
-            ctx.font = `${weight} ${size.toFixed(1)}px ${family}`;
+        for (let step = 0; step < 12; step++) {
+            ctx.font = `${weight} ${size.toFixed(2)}px ${family}`;
             lines = wrapText(ctx, text, maxW);
             const widest = lines.reduce((m, l) => Math.max(m, ctx.measureText(l).width), 0);
             if (widest <= maxW + 0.5 && lines.length <= maxLines) break;
+            if (size <= minSize + 0.05) break;
             size = Math.max(minSize, size * 0.88);
         }
         return { lines, size };
+    }
+
+    function drawFittedLabel(c, label, x, y, maxW, baseFs, minFs, weight, family, align) {
+        let fs = baseFs;
+        c.font = `${weight} ${fs.toFixed(2)}px ${family}`;
+        const measured = c.measureText(label).width;
+        if (measured > maxW && measured > 0) {
+            fs = Math.max(minFs, fs * (maxW / measured));
+            c.font = `${weight} ${fs.toFixed(2)}px ${family}`;
+        }
+        c.textAlign = align || 'center';
+        c.textBaseline = 'middle';
+        c.fillText(label, x, y);
     }
 
     // -----------------------------------------------------------------
@@ -597,6 +655,7 @@
         const rh = Math.max(46, Math.round(h));
         const rdpr = Math.max(1, Math.min(2.5, dpr || 1));
         const arch = tpl.archetype || 'invoice';
+        const isCompact = rw < 86;
         const key = `${tpl.id || tpl.t}|${arch}|${rw}|${rh}|${rdpr}|${isBoss ? 1 : 0}`;
         if (spriteCache.has(key)) return spriteCache.get(key);
 
@@ -607,11 +666,11 @@
         c.setTransform(rdpr, 0, 0, rdpr, 0, 0);
 
         const pad = Math.max(2, rw * 0.03);
-        let px = pad, py = pad, pw = rw - pad * 2, ph = rh - pad * 2;
+        const px = pad, py = pad, pw = rw - pad * 2, ph = rh - pad * 2;
         const sans = `'Figtree', 'Segoe UI', system-ui, sans-serif`;
         const mono = `'JetBrains Mono', ui-monospace, monospace`;
 
-        // Soft neutral elevation shadow baked into offscreen sprite (zero per-frame shadowBlur!)
+        // Soft neutral elevation shadow baked into offscreen sprite
         c.save();
         c.fillStyle = 'rgba(20, 28, 40, 0.14)';
         if (arch === 'thermal-slip') {
@@ -625,16 +684,24 @@
         c.restore();
 
         // Draw distinct physical paper silhouette & micro-graphics per archetype
-        let clueLeft = px + pw * 0.08;
-        let clueRight = px + pw * 0.92;
+        let clueLeft = px + pw * (isCompact ? 0.055 : 0.08);
+        let clueRight = px + pw * (isCompact ? 0.945 : 0.92);
         let clueTop = py + ph * 0.24;
         let clueBottom = py + ph * 0.77;
         let glyphTone = '#263244';
 
+        // Sub-header audit band coordinates for Level 10 Boss (collision-free!)
+        let bossBandX0 = px + 6;
+        let bossBandX1 = px + pw - 6;
+        let bossBandY = py + ph * 0.18;
+        let bossAlign = 'center';
+
+        c.save(); // Clipped paper interior context
+
         if (arch === 'invoice') {
             // Crisp A4 portrait with bottom-right folded ear & neutral dark-slate header (identical for Verkoop & Inkoop!)
-            const fold = Math.max(8, pw * 0.15);
-            const r = Math.max(4, rw * 0.045);
+            const fold = Math.max(isCompact ? 5 : 8, pw * (isCompact ? 0.12 : 0.15));
+            const r = Math.max(3, rw * 0.045);
             c.fillStyle = isBoss ? '#FCF7EE' : '#FDFCF8';
             c.strokeStyle = '#D7D1C5';
             c.lineWidth = 1;
@@ -651,6 +718,7 @@
             c.closePath();
             c.fill();
             c.stroke();
+            c.clip();
 
             // Page curl triangle
             c.fillStyle = '#E5DFD3';
@@ -662,7 +730,7 @@
             c.fill();
 
             // Neutral dark-slate header band
-            const hh = Math.max(13, ph * 0.155);
+            const hh = isCompact ? Math.max(9.5, ph * 0.145) : Math.max(13, ph * 0.155);
             c.fillStyle = '#263244';
             c.beginPath();
             c.roundRect(px, py, pw, hh, r);
@@ -670,47 +738,49 @@
             c.fillRect(px, py + hh * 0.5, pw, hh * 0.5);
 
             c.fillStyle = '#FFFFFF';
-            c.font = `700 ${Math.max(6.5, rw * 0.072)}px ${mono}`;
-            c.textAlign = 'left';
-            c.textBaseline = 'middle';
-            c.fillText('FACTUUR', px + pw * 0.07, py + hh * 0.52);
+            drawFittedLabel(c, 'FACTUUR', px + pw * 0.07, py + hh * 0.52, pw * 0.84, Math.max(5.2, rw * 0.072), 4.5, 700, mono, 'left');
             if (rw >= 90) {
                 c.fillStyle = '#CBD5E1';
-                c.font = `600 ${Math.max(6, rw * 0.056)}px ${mono}`;
-                c.textAlign = 'right';
-                c.fillText('#2026-41', px + pw * 0.93, py + hh * 0.52);
+                drawFittedLabel(c, '#2026-41', px + pw * 0.93, py + hh * 0.52, pw * 0.40, Math.max(6, rw * 0.056), 5, 600, mono, 'right');
             }
 
-            // Bottom itemized rows & BTW 21% | TOTAAL € box
-            const fy = py + ph * 0.79;
-            c.strokeStyle = '#E2E8F0';
-            c.lineWidth = 1.2;
-            c.beginPath();
-            c.moveTo(px + pw * 0.08, fy);
-            c.lineTo(px + pw * 0.90, fy);
-            c.moveTo(px + pw * 0.08, fy + ph * 0.045);
-            c.lineTo(px + pw * 0.52, fy + ph * 0.045);
-            c.stroke();
+            if (isCompact) {
+                // Minimal bottom accent bar (<= 6% height) so clueBottom expands to 0.90
+                c.fillStyle = '#CBD5E1';
+                c.fillRect(px + pw * 0.08, py + ph * 0.925, pw * 0.68, Math.max(1.8, ph * 0.032));
+                clueTop = py + hh + 2;
+                clueBottom = py + ph * 0.90;
+            } else {
+                // Bottom itemized rows & BTW 21% | TOTAAL € box
+                const fy = py + ph * 0.79;
+                c.strokeStyle = '#E2E8F0';
+                c.lineWidth = 1.2;
+                c.beginPath();
+                c.moveTo(px + pw * 0.08, fy);
+                c.lineTo(px + pw * 0.90, fy);
+                c.moveTo(px + pw * 0.08, fy + ph * 0.045);
+                c.lineTo(px + pw * 0.52, fy + ph * 0.045);
+                c.stroke();
 
-            const bw = pw * 0.54, bh = ph * 0.115;
-            c.fillStyle = '#F1F5F9';
-            c.strokeStyle = '#CBD5E1';
-            c.lineWidth = 1;
-            c.beginPath();
-            c.roundRect(px + pw - fold - bw + fold * 0.25, py + ph - bh - ph * 0.04, bw, bh, 3);
-            c.fill();
-            c.stroke();
-            c.fillStyle = '#1E293B';
-            c.font = `700 ${Math.max(5.5, rw * 0.055)}px ${mono}`;
-            c.textAlign = 'center';
-            c.fillText('BTW 21% | €', px + pw - fold - bw / 2 + fold * 0.25, py + ph - bh / 2 - ph * 0.04);
+                const bw = pw * 0.54, bh = ph * 0.115;
+                c.fillStyle = '#F1F5F9';
+                c.strokeStyle = '#CBD5E1';
+                c.lineWidth = 1;
+                c.beginPath();
+                c.roundRect(px + pw - fold - bw + fold * 0.25, py + ph - bh - ph * 0.04, bw, bh, 3);
+                c.fill();
+                c.stroke();
+                c.fillStyle = '#1E293B';
+                drawFittedLabel(c, 'BTW 21% | €', px + pw - fold - bw / 2 + fold * 0.25, py + ph - bh / 2 - ph * 0.04, bw - 4, Math.max(5.5, rw * 0.055), 4.8, 700, mono, 'center');
 
-            clueTop = py + hh + ph * 0.04;
-            clueBottom = fy - ph * 0.02;
+                clueTop = py + hh + ph * 0.04;
+                clueBottom = fy - ph * 0.02;
+            }
+            bossBandY = py + hh + (isCompact ? 1.8 : 3);
         } else if (arch === 'credit-note') {
             // Warm ivory A4 with chamfered top-right notch & neutral CREDITNOTA + RETOUR stamp
-            const notch = Math.max(8, pw * 0.13);
-            const r = Math.max(4, rw * 0.045);
+            const notch = Math.max(isCompact ? 5.5 : 8, pw * 0.13);
+            const r = Math.max(3, rw * 0.045);
             c.fillStyle = '#FAF6EE';
             c.strokeStyle = '#D5CCBD';
             c.lineWidth = 1;
@@ -727,58 +797,73 @@
             c.closePath();
             c.fill();
             c.stroke();
+            c.clip();
 
-            const hh = Math.max(13, ph * 0.15);
+            const hh = isCompact ? Math.max(9.5, ph * 0.145) : Math.max(13, ph * 0.15);
             c.fillStyle = '#334155';
-            c.fillRect(px + 1, py + 1, pw - notch - 1, hh);
+            c.fillRect(px, py, pw - notch + 1, hh);
             c.fillStyle = '#FFFFFF';
-            c.font = `700 ${Math.max(6, rw * 0.066)}px ${mono}`;
-            c.textAlign = 'left';
-            c.textBaseline = 'middle';
-            c.fillText('CREDITNOTA', px + pw * 0.07, py + hh * 0.52);
+            drawFittedLabel(
+                c,
+                isCompact ? 'CREDIT' : 'CREDITNOTA',
+                px + pw * 0.07,
+                py + hh * 0.52,
+                Math.max(18, pw - notch - pw * 0.12),
+                Math.max(5, rw * 0.066),
+                4.5,
+                700,
+                mono,
+                'left'
+            );
 
-            // Neutral angled RETOUR / -€ stamp
-            if (rw >= 72) {
+            if (!isCompact) {
+                // Neutral angled RETOUR / -€ stamp on right
                 c.save();
-                c.translate(px + pw * 0.76, py + hh + ph * 0.065);
-                c.rotate(-0.12);
+                c.translate(px + pw * 0.77, py + hh + ph * 0.068);
+                c.rotate(-0.10);
                 c.strokeStyle = '#7F1D1D';
                 c.lineWidth = 1.3;
-                c.fillStyle = 'rgba(254, 242, 242, 0.9)';
-                const sw = pw * 0.36, sh = ph * 0.085;
+                c.fillStyle = 'rgba(254, 242, 242, 0.92)';
+                const sw = pw * 0.35, sh = ph * 0.082;
                 c.beginPath();
                 c.roundRect(-sw / 2, -sh / 2, sw, sh, 2);
                 c.fill();
                 c.stroke();
                 c.fillStyle = '#7F1D1D';
-                c.font = `700 ${Math.max(5.2, rw * 0.05)}px ${mono}`;
-                c.textAlign = 'center';
-                c.fillText('RETOUR -€', 0, 0.5);
+                drawFittedLabel(c, 'RETOUR -€', 0, 0.5, sw - 4, Math.max(5.2, rw * 0.048), 4.6, 700, mono, 'center');
                 c.restore();
+
+                // Minus credit footer
+                const bh = ph * 0.11;
+                c.fillStyle = '#F3EFE6';
+                c.strokeStyle = '#C8BFA8';
+                c.beginPath();
+                c.roundRect(px + pw * 0.36, py + ph * 0.84, pw * 0.56, bh, 3);
+                c.fill();
+                c.stroke();
+                c.fillStyle = '#334155';
+                drawFittedLabel(c, 'CREDIT: - €', px + pw * 0.64, py + ph * 0.84 + bh / 2, pw * 0.52, Math.max(5.5, rw * 0.055), 4.8, 700, mono, 'center');
+
+                clueTop = py + hh + ph * 0.115;
+                clueBottom = py + ph * 0.81;
+                bossBandX0 = px + pw * 0.07;
+                bossBandX1 = px + pw * 0.53;
+                bossBandY = py + hh + ph * 0.03;
+                bossAlign = 'left';
+            } else {
+                c.fillStyle = '#C8BFA8';
+                c.fillRect(px + pw * 0.12, py + ph * 0.925, pw * 0.76, Math.max(1.8, ph * 0.032));
+                clueTop = py + hh + 2;
+                clueBottom = py + ph * 0.90;
+                bossBandY = py + hh + 1.8;
             }
-
-            // Minus credit footer
-            const bh = ph * 0.11;
-            c.fillStyle = '#F3EFE6';
-            c.strokeStyle = '#C8BFA8';
-            c.beginPath();
-            c.roundRect(px + pw * 0.36, py + ph * 0.84, pw * 0.56, bh, 3);
-            c.fill();
-            c.stroke();
-            c.fillStyle = '#334155';
-            c.font = `700 ${Math.max(5.5, rw * 0.055)}px ${mono}`;
-            c.textAlign = 'center';
-            c.fillText('CREDIT: - €', px + pw * 0.64, py + ph * 0.84 + bh / 2);
-
-            clueTop = py + hh + ph * 0.08;
-            clueBottom = py + ph * 0.81;
         } else if (arch === 'thermal-slip') {
             // Narrower roll slip (0.84 * pw) with 7-tooth serrated top & bottom edges + 1D barcode
             const sw = pw * 0.84;
             const sx = px + (pw - sw) / 2;
             const teeth = 7;
             const toothW = sw / teeth;
-            const toothH = Math.max(3.5, ph * 0.03);
+            const toothH = Math.max(isCompact ? 2.5 : 3.5, ph * 0.03);
 
             c.fillStyle = '#F7F5EC';
             c.strokeStyle = '#CFCAB8';
@@ -797,46 +882,60 @@
             c.closePath();
             c.fill();
             c.stroke();
+            c.clip();
 
             c.fillStyle = '#1E293B';
-            c.font = `700 ${Math.max(5.8, rw * 0.062)}px ${mono}`;
-            c.textAlign = 'center';
-            c.textBaseline = 'middle';
-            c.fillText('KASSABON', sx + sw / 2, py + ph * 0.11);
+            drawFittedLabel(
+                c,
+                isCompact ? 'BON' : 'KASSABON',
+                sx + sw / 2,
+                py + ph * (isCompact ? 0.10 : 0.11),
+                sw * 0.84,
+                Math.max(5, rw * 0.062),
+                4.5,
+                700,
+                mono,
+                'center'
+            );
 
+            const topRuleY = py + ph * (isCompact ? 0.155 : 0.17);
+            const botRuleY = py + ph * (isCompact ? 0.885 : 0.78);
             c.strokeStyle = '#94A3B8';
             c.lineWidth = 1;
             c.setLineDash([3, 2.5]);
             c.beginPath();
-            c.moveTo(sx + sw * 0.1, py + ph * 0.175);
-            c.lineTo(sx + sw * 0.9, py + ph * 0.175);
-            c.moveTo(sx + sw * 0.1, py + ph * 0.78);
-            c.lineTo(sx + sw * 0.9, py + ph * 0.78);
+            c.moveTo(sx + sw * 0.1, topRuleY);
+            c.lineTo(sx + sw * 0.9, topRuleY);
+            c.moveTo(sx + sw * 0.1, botRuleY);
+            c.lineTo(sx + sw * 0.9, botRuleY);
             c.stroke();
             c.setLineDash([]);
 
-            // 18-bar 1D vertical barcode
+            // 18-bar 1D vertical barcode (compact bar on narrow cards)
             const bcX = sx + sw * 0.14;
             const bcW = sw * 0.72;
-            const bcY = py + ph * 0.82;
-            const bcH = Math.max(7, ph * 0.105);
+            const bcY = isCompact ? py + ph * 0.905 : py + ph * 0.82;
+            const bcH = isCompact ? Math.max(2.6, ph * 0.048) : Math.max(7, ph * 0.105);
             const widths = [2, 1, 3, 1, 2, 1, 2.5, 1, 3, 1.5, 1, 2, 3, 1, 2, 1, 2.5, 1.5];
             const totalUnits = widths.reduce((a, b) => a + b + 1.1, 0);
             let curX = bcX;
             c.fillStyle = '#1E293B';
             widths.forEach(u => {
                 const bw = (u / totalUnits) * bcW;
-                c.fillRect(curX, bcY, Math.max(0.8, bw), bcH);
+                c.fillRect(curX, bcY, Math.max(0.6, bw), bcH);
                 curX += ((u + 1.1) / totalUnits) * bcW;
             });
 
-            clueLeft = sx + sw * 0.08;
-            clueRight = sx + sw * 0.92;
-            clueTop = py + ph * 0.20;
-            clueBottom = py + ph * 0.76;
+            clueLeft = sx + sw * (isCompact ? 0.06 : 0.08);
+            clueRight = sx + sw * (isCompact ? 0.94 : 0.92);
+            clueTop = topRuleY + (isCompact ? 2 : ph * 0.03);
+            clueBottom = botRuleY - (isCompact ? 1.5 : ph * 0.02);
+            bossBandX0 = sx + 4;
+            bossBandX1 = sx + sw - 4;
+            bossBandY = topRuleY + 2;
         } else if (arch === 'cash-voucher') {
             // Perforated cream cash voucher with left stub holes, double frame & cursive signature
-            const r = Math.max(4, rw * 0.04);
+            const r = Math.max(3, rw * 0.04);
             c.fillStyle = '#FAF5E8';
             c.strokeStyle = '#CFC3AA';
             c.lineWidth = 1;
@@ -844,9 +943,10 @@
             c.roundRect(px, py, pw, ph, r);
             c.fill();
             c.stroke();
+            c.clip();
 
             // Left stub perforation line + punch dots
-            const stubX = px + pw * 0.14;
+            const stubX = px + pw * (isCompact ? 0.11 : 0.14);
             c.strokeStyle = '#B8A98E';
             c.setLineDash([3, 3]);
             c.beginPath();
@@ -858,45 +958,60 @@
             c.fillStyle = '#D9CEB8';
             for (let k = 1; k <= 5; k++) {
                 c.beginPath();
-                c.arc(px + pw * 0.07, py + (ph * k) / 6, Math.max(1.8, rw * 0.022), 0, Math.PI * 2);
+                c.arc(px + (stubX - px) * 0.5, py + (ph * k) / 6, Math.max(1.2, rw * 0.022), 0, Math.PI * 2);
                 c.fill();
             }
 
-            // Double hairline voucher frame
-            c.strokeStyle = '#D5C7AD';
-            c.lineWidth = 1;
-            c.strokeRect(stubX + 4, py + 5, pw - (stubX - px) - 9, ph - 10);
+            if (!isCompact) {
+                // Double hairline voucher frame
+                c.strokeStyle = '#D5C7AD';
+                c.lineWidth = 1;
+                c.strokeRect(stubX + 4, py + 5, pw - (stubX - px) - 9, ph - 10);
+            }
 
             c.fillStyle = '#3F3424';
-            c.font = `700 ${Math.max(5.8, rw * 0.062)}px ${mono}`;
-            c.textAlign = 'center';
-            c.textBaseline = 'middle';
-            c.fillText('KASBEWIJS', stubX + (px + pw - stubX) / 2, py + ph * 0.125);
+            drawFittedLabel(
+                c,
+                isCompact ? 'KAS' : 'KASBEWIJS',
+                stubX + (px + pw - stubX) / 2,
+                py + ph * (isCompact ? 0.11 : 0.12),
+                px + pw - stubX - (isCompact ? 6 : 14),
+                Math.max(5, rw * 0.062),
+                4.5,
+                700,
+                mono,
+                'center'
+            );
 
             // Cursive vector signature squiggle at bottom-right
-            const sy = py + ph * 0.87;
+            const sy = py + ph * (isCompact ? 0.935 : 0.87);
             c.strokeStyle = '#94A3B8';
+            c.lineWidth = 1;
             c.beginPath();
-            c.moveTo(stubX + 8, sy + 3);
-            c.lineTo(px + pw - 10, sy + 3);
+            c.moveTo(stubX + (isCompact ? 4 : 8), sy + (isCompact ? 1.5 : 3));
+            c.lineTo(px + pw - (isCompact ? 5 : 10), sy + (isCompact ? 1.5 : 3));
             c.stroke();
 
             c.strokeStyle = '#1D4ED8';
-            c.lineWidth = 1.5;
+            c.lineWidth = isCompact ? 1.1 : 1.5;
             c.beginPath();
             const sx0 = px + pw * 0.52;
-            c.moveTo(sx0, sy + 1);
-            c.bezierCurveTo(sx0 + pw * 0.08, sy - 9, sx0 + pw * 0.14, sy + 5, sx0 + pw * 0.2, sy - 4);
-            c.bezierCurveTo(sx0 + pw * 0.26, sy - 8, sx0 + pw * 0.3, sy + 2, sx0 + pw * 0.36, sy - 1);
+            const amp = isCompact ? 0.45 : 1;
+            c.moveTo(sx0, sy + 0.5);
+            c.bezierCurveTo(sx0 + pw * 0.08, sy - 8 * amp, sx0 + pw * 0.14, sy + 4 * amp, sx0 + pw * 0.2, sy - 3.5 * amp);
+            c.bezierCurveTo(sx0 + pw * 0.26, sy - 7 * amp, sx0 + pw * 0.3, sy + 2 * amp, sx0 + pw * 0.36, sy - 1 * amp);
             c.stroke();
 
-            clueLeft = stubX + pw * 0.06;
-            clueRight = px + pw * 0.93;
-            clueTop = py + ph * 0.21;
-            clueBottom = py + ph * 0.79;
+            clueLeft = stubX + (isCompact ? 2.5 : pw * 0.06);
+            clueRight = px + pw - (isCompact ? 2.5 : pw * 0.07);
+            clueTop = py + ph * (isCompact ? 0.175 : 0.20);
+            clueBottom = py + ph * (isCompact ? 0.90 : 0.79);
+            bossBandX0 = stubX + (isCompact ? 3 : 6);
+            bossBandX1 = px + pw - (isCompact ? 3 : 7);
+            bossBandY = py + ph * 0.165;
         } else if (arch === 'bank-slip') {
             // Crisp banking statement card with slate-navy IBAN header band & AF/BIJ MUTATIE pill
-            const r = Math.max(5, rw * 0.055);
+            const r = Math.max(3.5, rw * 0.055);
             c.fillStyle = '#F7FAFC';
             c.strokeStyle = '#CBD5E1';
             c.lineWidth = 1.1;
@@ -904,8 +1019,9 @@
             c.roundRect(px, py, pw, ph, r);
             c.fill();
             c.stroke();
+            c.clip();
 
-            const hh = Math.max(14, ph * 0.17);
+            const hh = isCompact ? Math.max(9.5, ph * 0.15) : Math.max(14, ph * 0.17);
             c.fillStyle = '#1B2B44';
             c.beginPath();
             c.roundRect(px, py, pw, hh, r);
@@ -913,34 +1029,50 @@
             c.fillRect(px, py + hh * 0.5, pw, hh * 0.5);
 
             // Mini EMV chip square + IBAN
+            const chipW = Math.max(isCompact ? 5 : 7, pw * 0.11);
             c.fillStyle = '#FACC15';
             c.beginPath();
-            c.roundRect(px + pw * 0.07, py + hh * 0.26, Math.max(7, pw * 0.11), hh * 0.48, 2);
+            c.roundRect(px + pw * 0.07, py + hh * 0.26, chipW, hh * 0.48, 1.5);
             c.fill();
 
             c.fillStyle = '#FFFFFF';
-            c.font = `700 ${Math.max(5.6, rw * 0.058)}px ${mono}`;
-            c.textAlign = 'left';
-            c.textBaseline = 'middle';
-            c.fillText('NL44 BANK 0192', px + pw * 0.22, py + hh * 0.52);
+            drawFittedLabel(
+                c,
+                isCompact ? 'BANK' : 'NL44 BANK 0192',
+                px + pw * 0.22,
+                py + hh * 0.52,
+                pw * 0.72,
+                Math.max(5, rw * 0.058),
+                4.5,
+                700,
+                mono,
+                'left'
+            );
 
-            // Bottom AF/BIJ MUTATIE pill
-            const bh = ph * 0.11;
-            c.fillStyle = '#E2E8F0';
-            c.beginPath();
-            c.roundRect(px + pw * 0.12, py + ph * 0.83, pw * 0.76, bh, bh / 2);
-            c.fill();
-            c.fillStyle = '#1E293B';
-            c.font = `700 ${Math.max(5.4, rw * 0.054)}px ${mono}`;
-            c.textAlign = 'center';
-            c.fillText('AF/BIJ MUTATIE', px + pw / 2, py + ph * 0.83 + bh / 2);
+            if (isCompact) {
+                c.fillStyle = '#CBD5E1';
+                c.beginPath();
+                c.roundRect(px + pw * 0.16, py + ph * 0.925, pw * 0.68, Math.max(2, ph * 0.034), 2);
+                c.fill();
+                clueTop = py + hh + 2;
+                clueBottom = py + ph * 0.90;
+            } else {
+                const bh = ph * 0.11;
+                c.fillStyle = '#E2E8F0';
+                c.beginPath();
+                c.roundRect(px + pw * 0.12, py + ph * 0.83, pw * 0.76, bh, bh / 2);
+                c.fill();
+                c.fillStyle = '#1E293B';
+                drawFittedLabel(c, 'AF/BIJ MUTATIE', px + pw / 2, py + ph * 0.83 + bh / 2, pw * 0.70, Math.max(5.4, rw * 0.054), 4.8, 700, mono, 'center');
 
-            clueTop = py + hh + ph * 0.04;
-            clueBottom = py + ph * 0.80;
+                clueTop = py + hh + ph * 0.04;
+                clueBottom = py + ph * 0.80;
+            }
+            bossBandY = py + hh + (isCompact ? 1.8 : 2.5);
             glyphTone = '#1B2B44';
         } else if (arch === 'journal-memo') {
             // 2-hole punched archival ruled sheet with red margin & Debet | Credit T-bar
-            const r = Math.max(4, rw * 0.04);
+            const r = Math.max(3, rw * 0.04);
             c.fillStyle = '#F5F8FC';
             c.strokeStyle = '#C7D2E4';
             c.lineWidth = 1;
@@ -948,70 +1080,76 @@
             c.roundRect(px, py, pw, ph, r);
             c.fill();
             c.stroke();
+            c.clip();
 
             // Faint horizontal accounting rules
-            c.strokeStyle = 'rgba(148, 163, 184, 0.24)';
-            c.lineWidth = 0.9;
-            for (let ly = py + ph * 0.22; ly < py + ph - 8; ly += Math.max(9, ph * 0.085)) {
+            c.strokeStyle = 'rgba(148, 163, 184, 0.22)';
+            c.lineWidth = 0.8;
+            for (let ly = py + ph * 0.22; ly < py + ph - 6; ly += Math.max(7, ph * 0.085)) {
                 c.beginPath();
-                c.moveTo(px + 3, ly);
-                c.lineTo(px + pw - 3, ly);
+                c.moveTo(px + 2, ly);
+                c.lineTo(px + pw - 2, ly);
                 c.stroke();
             }
 
             // Vertical red/pink margin line
-            const mx = px + pw * 0.16;
+            const mx = px + pw * (isCompact ? 0.13 : 0.16);
             c.strokeStyle = 'rgba(225, 29, 72, 0.38)';
-            c.lineWidth = 1.1;
+            c.lineWidth = 1;
             c.beginPath();
             c.moveTo(mx, py + 2);
             c.lineTo(mx, py + ph - 2);
             c.stroke();
 
-            // 2 binder punch holes (cutout + inner ring)
-            const holeR = Math.max(2.6, rw * 0.032);
-            [py + ph * 0.32, py + ph * 0.68].forEach(hy => {
-                c.save();
-                c.globalCompositeOperation = 'destination-out';
-                c.beginPath();
-                c.arc(px + pw * 0.08, hy, holeR, 0, Math.PI * 2);
-                c.fill();
-                c.restore();
+            // Header & Debet | Credit T-bar
+            c.fillStyle = '#212A78';
+            drawFittedLabel(
+                c,
+                isCompact ? 'MEMO' : 'MEMORIAAL',
+                mx + (px + pw - mx) / 2,
+                py + ph * (isCompact ? 0.105 : 0.11),
+                px + pw - mx - 6,
+                Math.max(5, rw * 0.06),
+                4.5,
+                700,
+                mono,
+                'center'
+            );
+
+            if (isCompact) {
                 c.strokeStyle = '#94A3B8';
                 c.lineWidth = 1;
                 c.beginPath();
-                c.arc(px + pw * 0.08, hy, holeR, 0, Math.PI * 2);
+                c.moveTo(mx + 3, py + ph * 0.925);
+                c.lineTo(px + pw - 4, py + ph * 0.925);
                 c.stroke();
-            });
+                clueTop = py + ph * 0.17;
+                clueBottom = py + ph * 0.90;
+            } else {
+                const ty = py + ph * 0.83;
+                c.strokeStyle = '#475569';
+                c.lineWidth = 1.2;
+                c.beginPath();
+                c.moveTo(mx + 6, ty);
+                c.lineTo(px + pw - 8, ty);
+                c.moveTo(mx + (px + pw - mx) / 2, ty);
+                c.lineTo(mx + (px + pw - mx) / 2, py + ph - 6);
+                c.stroke();
+                c.fillStyle = '#475569';
+                drawFittedLabel(c, 'DEBET | CREDIT', mx + (px + pw - mx) / 2, ty + ph * 0.065, px + pw - mx - 10, Math.max(5, rw * 0.048), 4.6, 700, mono, 'center');
+                clueTop = py + ph * 0.185;
+                clueBottom = ty - ph * 0.02;
+            }
 
-            // Header & Debet | Credit T-bar
-            c.fillStyle = '#212A78';
-            c.font = `700 ${Math.max(5.8, rw * 0.06)}px ${mono}`;
-            c.textAlign = 'center';
-            c.textBaseline = 'middle';
-            c.fillText('MEMORIAAL', mx + (px + pw - mx) / 2, py + ph * 0.11);
-
-            const ty = py + ph * 0.83;
-            c.strokeStyle = '#475569';
-            c.lineWidth = 1.2;
-            c.beginPath();
-            c.moveTo(mx + 6, ty);
-            c.lineTo(px + pw - 8, ty);
-            c.moveTo(mx + (px + pw - mx) / 2, ty);
-            c.lineTo(mx + (px + pw - mx) / 2, py + ph - 6);
-            c.stroke();
-            c.fillStyle = '#475569';
-            c.font = `700 ${Math.max(5, rw * 0.048)}px ${mono}`;
-            c.fillText('DEBET | CREDIT', mx + (px + pw - mx) / 2, ty + ph * 0.065);
-
-            clueLeft = mx + pw * 0.04;
-            clueRight = px + pw * 0.94;
-            clueTop = py + ph * 0.19;
-            clueBottom = ty - ph * 0.02;
+            clueLeft = mx + (isCompact ? 2 : pw * 0.04);
+            clueRight = px + pw - (isCompact ? 2.5 : pw * 0.06);
+            bossBandX0 = mx + (isCompact ? 2.5 : 5);
+            bossBandX1 = px + pw - (isCompact ? 2.5 : 5);
+            bossBandY = py + ph * 0.16;
             glyphTone = '#212A78';
         } else if (arch === 'dossier-doc') {
             const sub = tpl.subStyle || 'kraft';
-            const r = Math.max(4, rw * 0.045);
+            const r = Math.max(3, rw * 0.045);
             if (sub === 'kraft') {
                 // Manila kraft dossier with clipboard clasp & checkboxes
                 c.fillStyle = '#F2E5CE';
@@ -1022,41 +1160,53 @@
                 c.fill();
                 c.stroke();
 
-                // High-luminance reading patch in center
-                c.fillStyle = '#FCF9F2';
-                c.beginPath();
-                c.roundRect(px + pw * 0.06, py + ph * 0.19, pw * 0.88, ph * 0.60, 4);
-                c.fill();
-
-                // Top metallic clipboard clip
+                // Top metallic clipboard clip (drawn before clip so top protrusion shows cleanly)
                 c.fillStyle = '#64748B';
                 c.beginPath();
-                c.roundRect(px + pw * 0.28, py, pw * 0.44, ph * 0.09, 3);
+                c.roundRect(px + pw * 0.28, py, pw * 0.44, ph * (isCompact ? 0.075 : 0.085), 2.5);
                 c.fill();
 
-                // 3 mini check-boxes + GEEN FACTUUR label
-                const cy = py + ph * 0.855;
-                const bs = Math.max(5, rw * 0.055);
-                c.strokeStyle = '#574631';
-                c.lineWidth = 1.1;
-                [0.10, 0.20, 0.30].forEach((ox, idx) => {
-                    c.strokeRect(px + pw * ox, cy, bs, bs);
-                    if (idx < 2) {
-                        c.beginPath();
-                        c.moveTo(px + pw * ox + 1, cy + bs * 0.5);
-                        c.lineTo(px + pw * ox + bs * 0.45, cy + bs - 1);
-                        c.lineTo(px + pw * ox + bs - 0.5, cy + 1);
-                        c.stroke();
-                    }
-                });
-                c.fillStyle = '#6B5335';
-                c.font = `700 ${Math.max(5, rw * 0.048)}px ${mono}`;
-                c.textAlign = 'right';
-                c.textBaseline = 'middle';
-                c.fillText('DOSSIER', px + pw * 0.90, cy + bs / 2);
+                c.beginPath();
+                c.roundRect(px, py + ph * 0.03, pw, ph * 0.97, r);
+                c.clip();
 
-                clueTop = py + ph * 0.21;
-                clueBottom = py + ph * 0.78;
+                // High-luminance reading patch in center
+                const patchTop = isBoss
+                    ? py + ph * (isCompact ? 0.22 : 0.195)
+                    : py + ph * (isCompact ? 0.15 : 0.19);
+                const patchBot = isCompact ? py + ph * 0.91 : py + ph * 0.79;
+                c.fillStyle = '#FCF9F2';
+                c.beginPath();
+                c.roundRect(px + pw * (isCompact ? 0.05 : 0.06), patchTop, pw * (isCompact ? 0.90 : 0.88), Math.max(18, patchBot - patchTop), 3.5);
+                c.fill();
+
+                if (isCompact) {
+                    c.fillStyle = '#A88E68';
+                    c.fillRect(px + pw * 0.12, py + ph * 0.935, pw * 0.76, Math.max(1.8, ph * 0.028));
+                    clueTop = patchTop + 2;
+                    clueBottom = py + ph * 0.90;
+                } else {
+                    const cy = py + ph * 0.855;
+                    const bs = Math.max(5, rw * 0.055);
+                    c.strokeStyle = '#574631';
+                    c.lineWidth = 1.1;
+                    [0.10, 0.20, 0.30].forEach((ox, idx) => {
+                        c.strokeRect(px + pw * ox, cy, bs, bs);
+                        if (idx < 2) {
+                            c.beginPath();
+                            c.moveTo(px + pw * ox + 1, cy + bs * 0.5);
+                            c.lineTo(px + pw * ox + bs * 0.45, cy + bs - 1);
+                            c.lineTo(px + pw * ox + bs - 0.5, cy + 1);
+                            c.stroke();
+                        }
+                    });
+                    c.fillStyle = '#6B5335';
+                    drawFittedLabel(c, 'DOSSIER', px + pw * 0.90, cy + bs / 2, pw * 0.46, Math.max(5, rw * 0.048), 4.6, 700, mono, 'right');
+
+                    clueTop = patchTop + ph * 0.02;
+                    clueBottom = py + ph * 0.78;
+                }
+                bossBandY = py + ph * 0.102;
             } else {
                 // Heavy ivory contract/offerte with wax ribbon seal
                 c.fillStyle = '#FCF9F1';
@@ -1066,47 +1216,70 @@
                 c.roundRect(px, py, pw, ph, r);
                 c.fill();
                 c.stroke();
-                c.strokeStyle = '#E4DDD0';
-                c.strokeRect(px + 4, py + 4, pw - 8, ph - 8);
+                c.clip();
+
+                if (!isCompact) {
+                    c.strokeStyle = '#E4DDD0';
+                    c.strokeRect(px + 4, py + 4, pw - 8, ph - 8);
+                }
 
                 c.fillStyle = '#334155';
-                c.font = `700 ${Math.max(5.6, rw * 0.058)}px ${mono}`;
-                c.textAlign = 'center';
-                c.textBaseline = 'middle';
-                c.fillText('OVEREENKOMST', px + pw / 2, py + ph * 0.115);
+                drawFittedLabel(
+                    c,
+                    isCompact ? 'DOSSIER' : 'OVEREENKOMST',
+                    px + pw / 2,
+                    py + ph * (isCompact ? 0.105 : 0.115),
+                    pw * 0.84,
+                    Math.max(5, rw * 0.058),
+                    4.5,
+                    700,
+                    mono,
+                    'center'
+                );
 
-                // Dotted signature line + crimson ribbon seal
-                const sy = py + ph * 0.88;
-                c.strokeStyle = '#94A3B8';
-                c.setLineDash([2, 2]);
-                c.beginPath();
-                c.moveTo(px + pw * 0.12, sy);
-                c.lineTo(px + pw * 0.64, sy);
-                c.stroke();
-                c.setLineDash([]);
+                if (isCompact) {
+                    c.fillStyle = '#B91C1C';
+                    c.beginPath();
+                    c.arc(px + pw * 0.82, py + ph * 0.93, Math.max(2.3, rw * 0.048), 0, Math.PI * 2);
+                    c.fill();
+                    clueTop = py + ph * 0.17;
+                    clueBottom = py + ph * 0.89;
+                } else {
+                    const sy = py + ph * 0.88;
+                    c.strokeStyle = '#94A3B8';
+                    c.setLineDash([2, 2]);
+                    c.beginPath();
+                    c.moveTo(px + pw * 0.12, sy);
+                    c.lineTo(px + pw * 0.64, sy);
+                    c.stroke();
+                    c.setLineDash([]);
 
-                const sx = px + pw * 0.80, sr = Math.max(5.5, rw * 0.068);
-                c.fillStyle = '#1D4ED8';
-                c.beginPath();
-                c.moveTo(sx - sr * 0.5, sy);
-                c.lineTo(sx - sr * 0.9, sy + sr * 1.3);
-                c.lineTo(sx - sr * 0.1, sy + sr * 0.9);
-                c.moveTo(sx + sr * 0.5, sy);
-                c.lineTo(sx + sr * 0.9, sy + sr * 1.3);
-                c.lineTo(sx + sr * 0.1, sy + sr * 0.9);
-                c.fill();
-                c.fillStyle = '#B91C1C';
-                c.beginPath();
-                c.arc(sx, sy - 2, sr, 0, Math.PI * 2);
-                c.fill();
+                    const sx = px + pw * 0.80, sr = Math.max(5.5, rw * 0.068);
+                    c.fillStyle = '#1D4ED8';
+                    c.beginPath();
+                    c.moveTo(sx - sr * 0.5, sy);
+                    c.lineTo(sx - sr * 0.9, sy + sr * 1.3);
+                    c.lineTo(sx - sr * 0.1, sy + sr * 0.9);
+                    c.moveTo(sx + sr * 0.5, sy);
+                    c.lineTo(sx + sr * 0.9, sy + sr * 1.3);
+                    c.lineTo(sx + sr * 0.1, sy + sr * 0.9);
+                    c.fill();
+                    c.fillStyle = '#B91C1C';
+                    c.beginPath();
+                    c.arc(sx, sy - 2, sr, 0, Math.PI * 2);
+                    c.fill();
 
-                clueTop = py + ph * 0.19;
-                clueBottom = py + ph * 0.80;
+                    clueTop = py + ph * 0.19;
+                    clueBottom = py + ph * 0.80;
+                }
+                bossBandX0 = px + (isCompact ? 4 : 7);
+                bossBandX1 = px + pw - (isCompact ? 4 : 7);
+                bossBandY = py + ph * 0.162;
             }
         } else {
             // junk-mail: flyer | spiral | post | news
             const sub = tpl.subStyle || 'flyer';
-            const r = Math.max(4, rw * 0.045);
+            const r = Math.max(3, rw * 0.045);
             if (sub === 'spiral') {
                 // Yellowed spiral notepad kladblaadje
                 c.fillStyle = '#FEF3C7';
@@ -1119,15 +1292,21 @@
 
                 // Spiral wire loops along top edge
                 c.strokeStyle = '#475569';
-                c.lineWidth = 1.5;
+                c.lineWidth = isCompact ? 1.1 : 1.5;
                 for (let k = 0; k < 7; k++) {
                     const lx = px + pw * (0.12 + k * 0.125);
                     c.beginPath();
-                    c.arc(lx, py + ph * 0.045, Math.max(2.2, rw * 0.025), 0, Math.PI * 2);
+                    c.arc(lx, py + ph * 0.045, Math.max(1.5, rw * 0.025), 0, Math.PI * 2);
                     c.stroke();
                 }
-                clueTop = py + ph * 0.18;
-                clueBottom = py + ph * 0.86;
+
+                c.beginPath();
+                c.roundRect(px, py + ph * 0.04, pw, ph * 0.96, r);
+                c.clip();
+
+                clueTop = py + ph * (isCompact ? 0.14 : 0.16);
+                clueBottom = py + ph * (isCompact ? 0.91 : 0.88);
+                bossBandY = py + ph * 0.098;
             } else if (sub === 'post') {
                 // Stamped personal postcard
                 c.fillStyle = '#FFFDF7';
@@ -1137,22 +1316,28 @@
                 c.roundRect(px, py, pw, ph, r);
                 c.fill();
                 c.stroke();
+                c.clip();
 
                 // Postage stamp + wavy postmark lines in top-right
-                const stW = Math.max(10, pw * 0.18), stH = stW * 1.2;
-                const stX = px + pw - stW - 6, stY = py + 6;
+                const stW = Math.max(isCompact ? 6.5 : 10, pw * (isCompact ? 0.15 : 0.18));
+                const stH = stW * 1.15;
+                const stX = px + pw - stW - (isCompact ? 3.5 : 6);
+                const stY = py + (isCompact ? 3.5 : 6);
                 c.fillStyle = '#F43F5E';
                 c.fillRect(stX, stY, stW, stH);
-                c.strokeStyle = '#94A3B8';
-                c.lineWidth = 1;
-                for (let wv = 0; wv < 3; wv++) {
-                    c.beginPath();
-                    c.moveTo(stX - pw * 0.28, stY + 4 + wv * 4);
-                    c.quadraticCurveTo(stX - pw * 0.18, stY + 1 + wv * 4, stX - pw * 0.08, stY + 4 + wv * 4);
-                    c.stroke();
+                if (!isCompact) {
+                    c.strokeStyle = '#94A3B8';
+                    c.lineWidth = 1;
+                    for (let wv = 0; wv < 3; wv++) {
+                        c.beginPath();
+                        c.moveTo(stX - pw * 0.28, stY + 4 + wv * 4);
+                        c.quadraticCurveTo(stX - pw * 0.18, stY + 1 + wv * 4, stX - pw * 0.08, stY + 4 + wv * 4);
+                        c.stroke();
+                    }
                 }
-                clueTop = py + ph * 0.24;
-                clueBottom = py + ph * 0.86;
+                clueTop = stY + stH + (isCompact ? 2 : 4);
+                clueBottom = py + ph * (isCompact ? 0.91 : 0.88);
+                bossBandY = stY + stH + 2.5;
             } else if (sub === 'news') {
                 // 2-column aged newsprint
                 c.fillStyle = '#EAE6DC';
@@ -1162,32 +1347,52 @@
                 c.roundRect(px, py, pw, ph, 3);
                 c.fill();
                 c.stroke();
+                c.clip();
 
                 c.fillStyle = '#1E293B';
-                c.font = `800 ${Math.max(6, rw * 0.068)}px ${mono}`;
-                c.textAlign = 'center';
-                c.textBaseline = 'middle';
-                c.fillText('WEEKBLAD', px + pw / 2, py + ph * 0.105);
+                drawFittedLabel(
+                    c,
+                    isCompact ? 'KRANT' : 'WEEKBLAD',
+                    px + pw / 2,
+                    py + ph * 0.105,
+                    pw * 0.86,
+                    Math.max(5, rw * 0.068),
+                    4.5,
+                    800,
+                    mono,
+                    'center'
+                );
                 c.strokeStyle = '#475569';
+                c.lineWidth = 1;
                 c.beginPath();
-                c.moveTo(px + 6, py + ph * 0.16);
-                c.lineTo(px + pw - 6, py + ph * 0.16);
+                c.moveTo(px + (isCompact ? 3 : 6), py + ph * 0.16);
+                c.lineTo(px + pw - (isCompact ? 3 : 6), py + ph * 0.16);
                 c.stroke();
 
-                // 2-column faux print lines at bottom
-                c.strokeStyle = '#94A3B8';
-                c.lineWidth = 1.4;
-                for (let row = 0; row < 3; row++) {
-                    const ly = py + ph * (0.81 + row * 0.048);
+                if (isCompact) {
+                    c.strokeStyle = '#94A3B8';
                     c.beginPath();
-                    c.moveTo(px + pw * 0.09, ly); c.lineTo(px + pw * 0.46, ly);
-                    c.moveTo(px + pw * 0.54, ly); c.lineTo(px + pw * 0.91, ly);
+                    c.moveTo(px + pw * 0.10, py + ph * 0.93);
+                    c.lineTo(px + pw * 0.90, py + ph * 0.93);
                     c.stroke();
+                    clueTop = py + ph * 0.18;
+                    clueBottom = py + ph * 0.90;
+                } else {
+                    c.strokeStyle = '#94A3B8';
+                    c.lineWidth = 1.4;
+                    for (let row = 0; row < 3; row++) {
+                        const ly = py + ph * (0.81 + row * 0.048);
+                        c.beginPath();
+                        c.moveTo(px + pw * 0.09, ly); c.lineTo(px + pw * 0.46, ly);
+                        c.moveTo(px + pw * 0.54, ly); c.lineTo(px + pw * 0.91, ly);
+                        c.stroke();
+                    }
+                    clueTop = py + ph * 0.19;
+                    clueBottom = py + ph * 0.77;
                 }
-                clueTop = py + ph * 0.20;
-                clueBottom = py + ph * 0.77;
+                bossBandY = py + ph * 0.175;
             } else {
-                // Retail promo flyer with tilted banner & ACTIE! starburst
+                // Retail promo flyer with banner & ACTIE! starburst
                 c.fillStyle = '#FFFDF5';
                 c.strokeStyle = '#FDBA74';
                 c.lineWidth = 1.2;
@@ -1195,77 +1400,144 @@
                 c.roundRect(px, py, pw, ph, r);
                 c.fill();
                 c.stroke();
+                c.clip();
 
-                const hh = Math.max(14, ph * 0.17);
+                const hh = isCompact ? Math.max(9.5, ph * 0.15) : Math.max(14, ph * 0.17);
                 c.fillStyle = '#EA580C';
                 c.beginPath();
                 c.roundRect(px, py, pw, hh, r);
                 c.fill();
+                c.fillRect(px, py + hh * 0.5, pw, hh * 0.5);
                 c.fillStyle = '#FFFFFF';
-                c.font = `800 ${Math.max(6, rw * 0.066)}px ${mono}`;
-                c.textAlign = 'left';
-                c.textBaseline = 'middle';
-                c.fillText('FOLDER', px + pw * 0.08, py + hh * 0.52);
+                drawFittedLabel(
+                    c,
+                    isCompact ? 'ACTIE' : 'FOLDER',
+                    px + pw * 0.08,
+                    py + hh * 0.52,
+                    pw * (isCompact ? 0.84 : 0.56),
+                    Math.max(5, rw * 0.066),
+                    4.5,
+                    800,
+                    mono,
+                    'left'
+                );
 
-                // Multi-point starburst in top-right
-                const bx = px + pw * 0.80, by = py + hh * 0.95, br = Math.max(7, rw * 0.095);
-                c.fillStyle = '#FACC15';
-                c.beginPath();
-                for (let p = 0; p < 16; p++) {
-                    const ang = (p * Math.PI) / 8;
-                    const rad = p % 2 === 0 ? br : br * 0.65;
-                    const sxp = bx + Math.cos(ang) * rad;
-                    const syp = by + Math.sin(ang) * rad;
-                    if (p === 0) c.moveTo(sxp, syp); else c.lineTo(sxp, syp);
+                if (!isCompact) {
+                    const bx = px + pw * 0.80, by = py + hh * 0.95, br = Math.max(7, rw * 0.095);
+                    c.fillStyle = '#FACC15';
+                    c.beginPath();
+                    for (let p = 0; p < 16; p++) {
+                        const ang = (p * Math.PI) / 8;
+                        const rad = p % 2 === 0 ? br : br * 0.65;
+                        const sxp = bx + Math.cos(ang) * rad;
+                        const syp = by + Math.sin(ang) * rad;
+                        if (p === 0) c.moveTo(sxp, syp); else c.lineTo(sxp, syp);
+                    }
+                    c.closePath();
+                    c.fill();
                 }
-                c.closePath();
-                c.fill();
 
+                const footRuleY = py + ph * (isCompact ? 0.93 : 0.86);
                 c.strokeStyle = '#FB923C';
                 c.setLineDash([3, 2]);
                 c.beginPath();
-                c.moveTo(px + 6, py + ph * 0.86);
-                c.lineTo(px + pw - 6, py + ph * 0.86);
+                c.moveTo(px + (isCompact ? 3 : 6), footRuleY);
+                c.lineTo(px + pw - (isCompact ? 3 : 6), footRuleY);
                 c.stroke();
                 c.setLineDash([]);
 
-                clueTop = py + hh + ph * 0.05;
-                clueBottom = py + ph * 0.83;
+                clueTop = py + hh + (isCompact ? 2 : ph * 0.06);
+                clueBottom = py + ph * (isCompact ? 0.90 : 0.83);
+                if (!isCompact) {
+                    bossBandX0 = px + pw * 0.07;
+                    bossBandX1 = px + pw * 0.58;
+                    bossBandY = py + hh + 3;
+                    bossAlign = 'left';
+                } else {
+                    bossBandY = py + hh + 1.8;
+                }
                 glyphTone = '#C2410C';
             }
         }
 
-        // Boss Level 10 crimson CONTROLE corner badge (aligned inside top-right of paper stock)
+        // Boss Level 10 crimson CONTROLE sub-header audit band (100% collision-free & neutral across Verkoop/Inkoop!)
         if (isBoss) {
-            const rightEdge = arch === 'thermal-slip' ? (px + pw * 0.90) : (px + pw - 3);
-            const topEdge = arch === 'thermal-slip' ? (py + ph * 0.04) : (py + 3);
-            const cw = Math.min(pw * 0.44, Math.max(34, rw * 0.38));
-            const ch = Math.max(10, ph * 0.08);
-            const cx0 = rightEdge - cw;
+            const availBossW = Math.max(20, bossBandX1 - bossBandX0);
+            const cw = Math.min(availBossW, Math.max(isCompact ? 24 : 44, rw * (isCompact ? 0.64 : 0.44)));
+            const ch = isCompact ? Math.max(7.5, ph * 0.095) : Math.max(10.5, ph * 0.072);
+            const cx0 = bossAlign === 'left'
+                ? bossBandX0
+                : bossBandX0 + (availBossW - cw) / 2;
+
             c.fillStyle = '#D81835';
             c.beginPath();
-            c.roundRect(cx0, topEdge, cw, ch, 3);
+            c.roundRect(cx0, bossBandY, cw, ch, 2.5);
             c.fill();
             c.fillStyle = '#FFFFFF';
-            c.font = `700 ${Math.max(5, rw * 0.046)}px ${mono}`;
-            c.textAlign = 'center';
-            c.textBaseline = 'middle';
-            c.fillText('CONTROLE', cx0 + cw / 2, topEdge + ch / 2);
+            drawFittedLabel(
+                c,
+                'CONTROLE',
+                cx0 + cw / 2,
+                bossBandY + ch * 0.52,
+                cw - 4,
+                Math.max(4.6, rw * 0.046),
+                4.2,
+                700,
+                mono,
+                'center'
+            );
+            clueTop = Math.max(clueTop, bossBandY + ch + (isCompact ? 2 : 3.5));
         }
 
         // -------------------------------------------------------------
         //  High-Contrast Central "Clue Window" (Glyph + Title + Clue)
         // -------------------------------------------------------------
-        const zoneW = Math.max(24, clueRight - clueLeft);
-        const zoneH = Math.max(26, clueBottom - clueTop);
+        const zoneW = Math.max(20, clueRight - clueLeft);
+        const zoneH = Math.max(16, clueBottom - clueTop);
         const midX = (clueLeft + clueRight) / 2;
 
-        const showGlyph = zoneH >= 46 && rw >= 62;
-        const glyphR = showGlyph ? Math.min(zoneH * 0.17, rw * 0.105, 15) : 0;
-        let cursorY = clueTop + (showGlyph ? glyphR * 2.25 + 4 : 4);
+        const maxTitleLines = isCompact ? 3 : 2;
+        const maxSubLines = isCompact ? 3 : 2;
+        const minTitleFs = isCompact ? 4.5 : 8.0;
+        const minSubFs = isCompact ? 4.4 : 7.4;
+
+        let showGlyph = !isCompact && zoneH >= 52 && rw >= 86;
+        let glyphR = showGlyph ? Math.min(zoneH * 0.16, rw * 0.102, 14.5) : 0;
+        let cursorY = clueTop + (showGlyph ? glyphR * 2.2 + 3.5 : (isCompact ? 1.5 : 3));
+
+        let baseTitleFs = Math.max(isCompact ? 5.6 : 8.2, Math.min(16.5, rw * (isCompact ? 0.122 : 0.108)));
+        let titleFit = fitTextBlock(c, tpl.t, zoneW, baseTitleFs, minTitleFs, 800, sans, maxTitleLines);
+        let baseSubFs = Math.max(isCompact ? 5.0 : 7.2, titleFit.size * 0.85);
+        let subFit = fitTextBlock(c, tpl.s, zoneW, baseSubFs, minSubFs, 700, sans, maxSubLines);
+
+        const gapBetween = isCompact ? 1.5 : 2.5;
+        const computeBlockH = (tf, sf) => tf.lines.length * tf.size * 1.13 + gapBetween + sf.lines.length * sf.size * 1.13;
+        let textBlockH = computeBlockH(titleFit, subFit);
+
+        // If glyph + text feels tight (e.g. Boss sub-header + 4 wrapped lines), shrink or drop glyph first
+        if (showGlyph && textBlockH > (clueBottom - cursorY)) {
+            glyphR *= 0.72;
+            cursorY = clueTop + glyphR * 2.1 + 2.5;
+            if (textBlockH > (clueBottom - cursorY)) {
+                showGlyph = false;
+                glyphR = 0;
+                cursorY = clueTop + 2.5;
+            }
+        }
+
+        // Guarantee total wrapped text height fits cleanly inside [cursorY, clueBottom]
+        let availTextH = Math.max(12, clueBottom - cursorY);
+        for (let shrinkPass = 0; shrinkPass < 5 && textBlockH > availTextH; shrinkPass++) {
+            const ratio = Math.max(0.76, (availTextH / textBlockH) * 0.95);
+            const nextTitleFs = Math.max(4.4, titleFit.size * ratio);
+            const nextSubFs = Math.max(4.3, subFit.size * ratio);
+            titleFit = fitTextBlock(c, tpl.t, zoneW, nextTitleFs, 4.4, 800, sans, maxTitleLines);
+            subFit = fitTextBlock(c, tpl.s, zoneW, nextSubFs, 4.3, 700, sans, maxSubLines);
+            textBlockH = computeBlockH(titleFit, subFit);
+        }
 
         if (showGlyph) {
-            const gy = clueTop + glyphR + 2;
+            const gy = clueTop + glyphR + 1.5;
             c.fillStyle = 'rgba(226, 232, 240, 0.55)';
             c.beginPath();
             c.arc(midX, gy, glyphR * 1.12, 0, Math.PI * 2);
@@ -1273,36 +1545,47 @@
             drawDocGlyph(c, tpl.glyph, midX, gy, glyphR * 0.82, glyphTone);
         }
 
-        const baseTitleFs = Math.max(7.2, Math.min(16.5, rw * 0.108));
-        const minTitleFs = rw < 68 ? 6.2 : 8.5;
-        const titleFit = fitTextBlock(c, tpl.t, zoneW, baseTitleFs, minTitleFs, 800, sans, 2);
-
-        const baseSubFs = Math.max(6.5, titleFit.size * 0.84);
-        const minSubFs = rw < 68 ? 5.8 : 7.8;
-        const subFit = fitTextBlock(c, tpl.s, zoneW, baseSubFs, minSubFs, 700, sans, 2);
-
-        const titleLineH = titleFit.size * 1.14;
-        const subLineH = subFit.size * 1.14;
-        const textBlockH = titleFit.lines.length * titleLineH + 3 + subFit.lines.length * subLineH;
-        const availTextH = Math.max(16, clueBottom - cursorY);
-        let startTextY = cursorY + Math.max(0, (availTextH - textBlockH) * 0.36) + titleFit.size * 0.5;
+        const titleLineH = titleFit.size * 1.13;
+        const subLineH = subFit.size * 1.13;
+        let startTextY = cursorY + Math.max(0, (availTextH - textBlockH) * 0.40) + titleFit.size * 0.5;
 
         c.textAlign = 'center';
         c.textBaseline = 'middle';
         c.fillStyle = '#1B2432';
-        c.font = `800 ${titleFit.size.toFixed(1)}px ${sans}`;
+        c.font = `800 ${titleFit.size.toFixed(2)}px ${sans}`;
         titleFit.lines.forEach(line => {
             c.fillText(line, midX, startTextY);
             startTextY += titleLineH;
         });
 
-        startTextY += 2.5;
+        startTextY += gapBetween - (titleLineH - subLineH) * 0.35;
         c.fillStyle = '#384557';
-        c.font = `700 ${subFit.size.toFixed(1)}px ${sans}`;
+        c.font = `700 ${subFit.size.toFixed(2)}px ${sans}`;
         subFit.lines.forEach(line => {
             c.fillText(line, midX, startTextY);
             startTextY += subLineH;
         });
+
+        c.restore(); // End clipped paper interior
+
+        // Punch out true transparent binder holes on journal-memo after interior drawing
+        if (arch === 'journal-memo') {
+            const holeR = Math.max(isCompact ? 1.7 : 2.6, rw * (isCompact ? 0.026 : 0.032));
+            const holeX = px + pw * (isCompact ? 0.068 : 0.08);
+            [py + ph * 0.32, py + ph * 0.68].forEach(hy => {
+                c.save();
+                c.globalCompositeOperation = 'destination-out';
+                c.beginPath();
+                c.arc(holeX, hy, holeR, 0, Math.PI * 2);
+                c.fill();
+                c.restore();
+                c.strokeStyle = '#94A3B8';
+                c.lineWidth = isCompact ? 0.8 : 1;
+                c.beginPath();
+                c.arc(holeX, hy, holeR, 0, Math.PI * 2);
+                c.stroke();
+            });
+        }
 
         spriteCache.set(key, off);
         return off;
@@ -1345,12 +1628,15 @@
             extra = `<rect x="52" y="136" width="66" height="16" rx="3" fill="#F1F5F9" stroke="#CBD5E1"/><text x="85" y="146.5" text-anchor="middle" font-size="6.8" font-weight="800" fill="#1E293B" font-family="JetBrains Mono,monospace">BTW 21% | €</text>`;
         }
 
-        // Split title and subtitle cleanly into SVG tspans
+        // Split title and subtitle cleanly into SVG tspans (space first, then hyphen!)
         const splitTwo = (str, lim) => {
             const s = String(str || '');
             if (s.length <= lim) return [s];
             const idx = s.lastIndexOf(' ', lim);
-            return idx > 4 ? [s.slice(0, idx), s.slice(idx + 1)] : [s.slice(0, lim), s.slice(lim)];
+            if (idx > 3) return [s.slice(0, idx), s.slice(idx + 1)];
+            const hIdx = s.lastIndexOf('-', lim);
+            if (hIdx > 2) return [s.slice(0, hIdx + 1), s.slice(hIdx + 1)];
+            return [s.slice(0, lim), s.slice(lim)];
         };
         const tLines = splitTwo(tpl.t, 18);
         const sLines = splitTwo(tpl.s, 22);

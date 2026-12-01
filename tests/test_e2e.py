@@ -482,6 +482,7 @@ def test_boss_level_10_victory_and_highscore_persistence(tracked_page, server_ur
     tracked_page.locator("#hs-name").fill("WestpoortPro")
     tracked_page.locator("#hs-save-btn").click()
     assert tracked_page.locator(".podium-row .podium-step.rank-1").is_visible()
+    assert_max_two_modal_card_layers(tracked_page, "end-post-save")
 
     stored = tracked_page.evaluate(
         """() => ({
@@ -694,3 +695,400 @@ def test_prefers_reduced_motion_and_idle_raf_throttling(browser, server_url):
     f_pause1 = page.evaluate("() => DSort.G.frameCount")
     assert f_pause1 == f_pause0, f"rAF kept spinning while paused: {f_pause0} -> {f_pause1}"
     ctx.close()
+
+
+# ---------------------------------------------------------------------
+#  7. Iteration 2 Regression Suite: Storage Security, Long-Press,
+#     Duo Input Isolation, Compact HUD/Etiket Fit & Boss/Sprite Polish
+# ---------------------------------------------------------------------
+def test_storage_xss_null_entries_and_extreme_settings_sanitization(tracked_page, server_url):
+    tracked_page.goto(f"{server_url}/", wait_until="networkidle")
+
+    # A. Stored XSS payloads & [null] entries in dsort-highscores must never execute XSS or throw TypeError
+    sec = tracked_page.evaluate(
+        """() => {
+            const xss = '<img src=x onerror="window.__xss=1">';
+            localStorage.setItem('dsort-highscores', JSON.stringify({
+                classic: [
+                    null,
+                    'invalid',
+                    { name: 'NoScore' },
+                    { name: xss, score: xss, level: xss, acc: xss, date: xss },
+                    { name: xss, score: '140', level: xss, acc: xss, date: '1-12-2026', win: 1 }
+                ],
+                race: Array(10).fill(null)
+            }));
+            DSort.UI.showHighscores('classic');
+            const classicImgs = document.querySelectorAll('#modal img').length;
+            const classicKind = document.getElementById('modal').dataset.modalKind;
+
+            // Also verify 10 nulls on game end (qualifies + showEnd) and addScore with string/XSS fields
+            DSort.startGame('race');
+            DSort.G.lanes[0].score = 50;
+            DSort.G.lanes[0].correct = 5;
+            DSort.endGame('time');
+            const endKind = document.getElementById('modal').dataset.modalKind;
+            DSort.addScore('race', { name: xss, score: '95', level: xss, acc: xss, date: xss });
+            DSort.UI.showHighscores('race');
+            const raceImgs = document.querySelectorAll('#modal img').length;
+
+            return {
+                classicKind,
+                endKind,
+                classicImgs,
+                raceImgs,
+                loadedClassic: DSort.loadScores().classic,
+                loadedRace: DSort.loadScores().race,
+                xssFlag: window.__xss
+            };
+        }"""
+    )
+    tracked_page.wait_for_timeout(80)
+    assert tracked_page.evaluate("() => window.__xss") is None
+    assert sec["classicKind"] == "scores"
+    assert sec["endKind"] == "end"
+    assert sec["classicImgs"] == 0 and sec["raceImgs"] == 0
+    assert len(sec["loadedClassic"]) == 1
+    assert sec["loadedClassic"][0]["score"] == 140
+    assert sec["loadedClassic"][0]["level"] == 1
+    assert sec["loadedClassic"][0]["acc"] == 0
+    assert len(sec["loadedRace"]) == 1 and sec["loadedRace"][0]["score"] == 95
+
+    # B. Extreme numeric values (1e309 / 0.0001 / fractional lives) & duplicate categories in dsort-settings
+    cfg = tracked_page.evaluate(
+        """() => {
+            localStorage.setItem('dsort-settings', JSON.stringify({
+                cats: ['verkoop', 'verkoop'],
+                startLevel: 99,
+                speed: 1e309,
+                lives: 3.7,
+                raceTime: 1e309,
+                duoTime: 0.0001
+            }));
+            DSort.startGame('race');
+            const s1 = { ...DSort.settings };
+            const timerText = document.getElementById('timer').textContent;
+            const activeCount = DSort.activeCats().length;
+
+            // Fast-forward test settings (raceTime: 3, duoTime: 3) must remain supported
+            localStorage.setItem('dsort-settings', JSON.stringify({ raceTime: 3, duoTime: 3 }));
+            const sFast = DSort.loadSettings();
+            DSort.UI.showMenu();
+            return { s1, timerText, activeCount, sFast };
+        }"""
+    )
+    assert cfg["activeCount"] == 7
+    assert cfg["s1"]["startLevel"] == 9
+    assert cfg["s1"]["speed"] == 1
+    assert cfg["s1"]["lives"] == 4
+    assert cfg["s1"]["raceTime"] == 90
+    assert cfg["s1"]["duoTime"] == 1
+    assert "Infinity" not in cfg["timerText"] and "NaN" not in cfg["timerText"]
+    assert cfg["sFast"]["raceTime"] == 3 and cfg["sFast"]["duoTime"] == 3
+
+
+def test_long_press_folder_sorts_single_doc_and_duo_input_isolation(tracked_page, server_url):
+    tracked_page.goto(f"{server_url}/", wait_until="networkidle")
+
+    # 1. Single >=320ms (380ms) press-and-hold on a folder with 2 active docs must sort strictly 1 doc!
+    tracked_page.evaluate(
+        """() => {
+            localStorage.setItem('dsort-settings', JSON.stringify({ explain: 'off', lives: 3 }));
+            DSort.startGame('classic');
+            const lane = DSort.G.lanes[0];
+            lane.docs = [];
+            const tplV = DSort.DOCS.find(d => d.cat === 'verkoop');
+            const tplI = DSort.DOCS.find(d => d.cat === 'inkoop');
+            const d1 = DSort.spawnDoc(lane); d1.tpl = tplV; d1.cat = 'verkoop'; d1.y = 240; d1.speed = 0;
+            const d2 = DSort.spawnDoc(lane); d2.tpl = tplI; d2.cat = 'inkoop'; d2.y = 140; d2.speed = 0;
+            DSort.Renderer.syncDomOverlay(DSort.G);
+        }"""
+    )
+    v_btn = tracked_page.locator('#a11y-layer button[data-lane="0"][data-folder="verkoop"]')
+    vbox = v_btn.bounding_box()
+    tracked_page.mouse.move(vbox["x"] + vbox["width"] / 2, vbox["y"] + vbox["height"] / 2)
+    tracked_page.mouse.down()
+    tracked_page.wait_for_timeout(380)
+    tracked_page.mouse.up()
+
+    after_hold = tracked_page.evaluate(
+        """() => ({
+            correct: DSort.G.lanes[0].correct,
+            wrong: DSort.G.lanes[0].wrong,
+            remaining: DSort.G.lanes[0].docs.length,
+            lives: DSort.G.lanes[0].lives
+        })"""
+    )
+    assert after_hold == {"correct": 1, "wrong": 0, "remaining": 1, "lives": 3}
+
+    # Keyboard/programmatic activation (detail === 0) on .a11y-folder must still sort cleanly
+    tracked_page.evaluate("() => document.querySelector('#a11y-layer button[data-lane=\"0\"][data-folder=\"inkoop\"]').click()")
+    after_kbd = tracked_page.evaluate("() => ({ correct: DSort.G.lanes[0].correct, remaining: DSort.G.lanes[0].docs.length })")
+    assert after_kbd == {"correct": 2, "remaining": 0}
+
+    # 2. Duo-battle: ArrowLeft/ArrowRight/ArrowDown blocked + per-pointerId pointercancel isolation
+    before_duo = tracked_page.evaluate(
+        """() => {
+            DSort.startGame('duo');
+            DSort.G.lanes.forEach(l => {
+                l.docs = [];
+                const d = DSort.spawnDoc(l);
+                d.y = 180;
+                d.speed = 0;
+            });
+            DSort.Renderer.syncDomOverlay(DSort.G);
+            return {
+                x0: DSort.G.lanes[0].docs[0].x,
+                y0: DSort.G.lanes[0].docs[0].y,
+                x1: DSort.G.lanes[1].docs[0].x,
+                y1: DSort.G.lanes[1].docs[0].y
+            };
+        }"""
+    )
+    tracked_page.keyboard.press("ArrowRight")
+    tracked_page.keyboard.press("ArrowLeft")
+    tracked_page.keyboard.press("ArrowDown")
+
+    after_arrows = tracked_page.evaluate(
+        """() => ({
+            x0: DSort.G.lanes[0].docs[0].x,
+            y0: DSort.G.lanes[0].docs[0].y,
+            x1: DSort.G.lanes[1].docs[0].x,
+            y1: DSort.G.lanes[1].docs[0].y
+        })"""
+    )
+    assert after_arrows == before_duo
+
+    cancel_iso = tracked_page.evaluate(
+        """() => {
+            const container = document.getElementById('game-container');
+            const r = document.getElementById('gameCanvas').getBoundingClientRect();
+            const d0 = DSort.G.lanes[0].docs[0];
+            const d1 = DSort.G.lanes[1].docs[0];
+            container.dispatchEvent(new PointerEvent('pointerdown', {
+                bubbles: true, pointerId: 11, button: 0,
+                clientX: r.left + d0.x + d0.w / 2, clientY: r.top + d0.y + d0.h / 2
+            }));
+            container.dispatchEvent(new PointerEvent('pointerdown', {
+                bubbles: true, pointerId: 22, button: 0,
+                clientX: r.left + d1.x + d1.w / 2, clientY: r.top + d1.y + d1.h / 2
+            }));
+            const bothActive = d0.dragging === true && d1.dragging === true;
+            container.dispatchEvent(new PointerEvent('pointercancel', {
+                bubbles: true, pointerId: 11
+            }));
+            const stateAfterCancel11 = {
+                bothActive,
+                d0Dragging: d0.dragging,
+                d1Dragging: d1.dragging
+            };
+            container.dispatchEvent(new PointerEvent('pointercancel', {
+                bubbles: true, pointerId: 22
+            }));
+            return stateAfterCancel11;
+        }"""
+    )
+    assert cancel_iso == {"bothActive": True, "d0Dragging": False, "d1Dragging": True}
+
+
+@pytest.mark.parametrize(
+    "vw,vh",
+    [
+        (1366, 768),
+        (1024, 650),
+        (1024, 768),
+        (800, 600),
+        (768, 1024),
+    ],
+)
+def test_hud_zero_horizontal_overlap_and_etiket_plate_fit_across_compact_viewports(browser, server_url, vw, vh):
+    ctx = browser.new_context(viewport={"width": vw, "height": vh})
+    page = ctx.new_page()
+    errs = []
+    page.on("pageerror", lambda e: errs.append(str(e)))
+    page.goto(f"{server_url}/", wait_until="networkidle")
+
+    metrics = page.evaluate(
+        """(vw) => {
+            function measureTopbarOverlap() {
+                const vis = el => el && getComputedStyle(el).display !== 'none' && el.getBoundingClientRect().width > 0;
+                const items = [
+                    ...Array.from(document.querySelectorAll('#hud-single > *')).filter(vis),
+                    ...Array.from(document.querySelectorAll('#hud-center > *')).filter(vis),
+                    ...Array.from(document.querySelectorAll('#hud-right-game > *')).filter(vis)
+                ].map(el => ({ id: el.id || el.className, r: el.getBoundingClientRect() }));
+
+                let maxOverlap = 0;
+                let outOfBounds = false;
+                for (let i = 0; i < items.length; i++) {
+                    if (items[i].r.left < -0.5 || items[i].r.right > vw + 0.5) outOfBounds = true;
+                    for (let j = i + 1; j < items.length; j++) {
+                        const a = items[i].r, b = items[j].r;
+                        const xOverlap = Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left));
+                        const yOverlap = Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+                        if (yOverlap > 2 && xOverlap > maxOverlap) {
+                            maxOverlap = xOverlap;
+                        }
+                    }
+                }
+                return { maxOverlap: Number(maxOverlap.toFixed(2)), outOfBounds };
+            }
+
+            function measureMaxEtiketRatio() {
+                const c = document.getElementById('gameCanvas').getContext('2d');
+                const sans = "'Figtree', 'Segoe UI', system-ui, sans-serif";
+                let maxRatio = 0;
+                for (const lane of DSort.G.lanes) {
+                    const fs = lane.folderFontSize;
+                    const compact = !!lane.compactFolders;
+                    c.font = `900 ${fs.toFixed(1)}px ${sans}`;
+                    for (const f of lane.folders) {
+                        const padX = Math.max(3, f.w * 0.045);
+                        const bw = f.w - padX * 2;
+                        const { plateW } = DSort.Renderer.getLabelPlateGeom(f.cat.id, f.x + padX, bw, compact);
+                        const lbl = (compact ? f.cat.shortLabel : f.cat.label).toUpperCase();
+                        const ratio = c.measureText(lbl).width / plateW;
+                        if (ratio > maxRatio) maxRatio = ratio;
+                    }
+                }
+                return Number(maxRatio.toFixed(4));
+            }
+
+            // 1. 5-life Classic Mode
+            localStorage.setItem('dsort-settings', JSON.stringify({ lives: 5, startLevel: 5 }));
+            DSort.startGame('classic');
+            DSort.G.lanes[0].score = 9850;
+            DSort.G.lanes[0].combo = 12;
+            DSort.UI.updateHud();
+            const classic5 = measureTopbarOverlap();
+            const soloEtiketRatio = measureMaxEtiketRatio();
+
+            // 2. 5-life Level 10 Boss Mode
+            DSort.G.boss = { active: true, toSpawn: 12, total: 20 };
+            DSort.UI.setupHud();
+            DSort.UI.updateHud();
+            const boss5 = measureTopbarOverlap();
+            const levelPillHiddenInBoss = getComputedStyle(document.querySelector('#hud-single .level-pill')).display === 'none';
+
+            // 3. 3-life Level 10 Boss Mode
+            localStorage.setItem('dsort-settings', JSON.stringify({ lives: 3, startLevel: 9 }));
+            DSort.startGame('classic');
+            DSort.G.boss = { active: true, toSpawn: 15, total: 20 };
+            DSort.UI.setupHud();
+            DSort.UI.updateHud();
+            const boss3 = measureTopbarOverlap();
+
+            // 4. Duo 14-folder etiket ratio
+            DSort.startGame('duo');
+            const duoEtiketRatio = measureMaxEtiketRatio();
+
+            return { classic5, boss5, boss3, levelPillHiddenInBoss, soloEtiketRatio, duoEtiketRatio };
+        }""",
+        vw,
+    )
+    assert metrics["classic5"] == {"maxOverlap": 0.0, "outOfBounds": False}, f"5-life Classic overlap on {vw}x{vh}: {metrics}"
+    assert metrics["boss5"] == {"maxOverlap": 0.0, "outOfBounds": False}, f"5-life Boss overlap on {vw}x{vh}: {metrics}"
+    assert metrics["boss3"] == {"maxOverlap": 0.0, "outOfBounds": False}, f"3-life Boss overlap on {vw}x{vh}: {metrics}"
+    assert metrics["levelPillHiddenInBoss"] is True
+    assert metrics["soloEtiketRatio"] <= 0.90, f"Solo etiket overflow on {vw}x{vh}: {metrics['soloEtiketRatio']}"
+    assert metrics["duoEtiketRatio"] <= 0.90, f"Duo etiket overflow on {vw}x{vh}: {metrics['duoEtiketRatio']}"
+    assert errs == []
+    ctx.close()
+
+
+def test_boss_leftover_doc_clear_hyphen_preview_and_transient_banner_cleanup(tracked_page, server_url):
+    tracked_page.goto(f"{server_url}/", wait_until="networkidle")
+
+    checks = tracked_page.evaluate(
+        """() => {
+            // 1. docPreviewSvg hyphen-aware splitting on Credit-verkoopfactuur & Credit-inkoopfactuur
+            const d02 = DSort.DOCS.find(d => d.id === 'doc-02');
+            const d07 = DSort.DOCS.find(d => d.id === 'doc-07');
+            const svg02 = DSort.Graphics.docPreviewSvg(d02);
+            const svg07 = DSort.Graphics.docPreviewSvg(d07);
+
+            // 2. Boss Verkoop vs Inkoop outer-shell pixel parity (zero color leak even with CONTROLE band!)
+            const vBoss = DSort.Graphics.getDocSprite(DSort.DOCS.find(d => d.id === 'doc-01'), 140, 175, 1, true).getContext('2d');
+            const iBoss = DSort.Graphics.getDocSprite(DSort.DOCS.find(d => d.id === 'doc-06'), 140, 175, 1, true).getContext('2d');
+            const vData = vBoss.getImageData(0, 0, 140, 175).data;
+            const iData = iBoss.getImageData(0, 0, 140, 175).data;
+            let bossTopOrFooterDiff = 0;
+            for (let y = 0; y < 175; y++) {
+                if (y >= 44 && y <= 134) continue; // Skip central Clue Window
+                for (let x = 0; x < 140; x++) {
+                    const k = (y * 140 + x) * 4;
+                    if (vData[k] !== iData[k] || vData[k+1] !== iData[k+1] || vData[k+2] !== iData[k+2] || vData[k+3] !== iData[k+3]) {
+                        bossTopOrFooterDiff++;
+                    }
+                }
+            }
+
+            // 3. Compact 47x58 Duo sprites: verify all 36 docs fit text cleanly and clip inside card edges
+            let compactOuterEdgeLeak = 0;
+            for (const doc of DSort.DOCS) {
+                const sp = DSort.Graphics.getDocSprite(doc, 47, 58, 2, false);
+                const data = sp.getContext('2d').getImageData(0, 0, sp.width, sp.height).data;
+                for (let y = 0; y < sp.height; y++) {
+                    if (data[(y * sp.width + 0) * 4 + 3] > 0) compactOuterEdgeLeak++;
+                }
+            }
+
+            // 4. Leftover Level 9 docs cleared when startBoss() triggers + dynamic sorter count toast
+            localStorage.setItem('dsort-settings', JSON.stringify({ startLevel: 9, lives: 5 }));
+            DSort.startGame('classic');
+            const lane = DSort.G.lanes[0];
+            DSort.spawnDoc(lane);
+            DSort.spawnDoc(lane); // 2 leftover Level 9 docs
+            for (let i = 0; i < 10; i++) {
+                const d = DSort.spawnDoc(lane);
+                DSort.resolve(lane, d, d.cat, false);
+            }
+            const docsAtBossIntro = lane.docs.length;
+            DSort.resume();
+            const bossCountStart = document.getElementById('boss-count').textContent;
+            const b1 = DSort.spawnDoc(lane);
+            DSort.G.boss.toSpawn--;
+            DSort.G.inventory = [{ ...DSort.POWERUPS.find(p => p.id === 'sorter') }];
+            DSort.useInventoryItem(0);
+            const sorterToast = document.getElementById('toast').textContent;
+            const bossCountAfter1 = document.getElementById('boss-count').textContent;
+
+            // 5. Stale #discovery-banner & #toast cleared on startGame('duo') and showMenu()
+            DSort.UI.showPowerUpBanner(DSort.POWERUPS[0]);
+            DSort.UI.toast('Test melding', 'power');
+            const activeBefore = document.getElementById('discovery-banner').classList.contains('active')
+                && document.getElementById('toast').classList.contains('visible');
+            DSort.startGame('duo');
+            const activeAfterDuoStart = document.getElementById('discovery-banner').classList.contains('active')
+                || document.getElementById('toast').classList.contains('visible');
+            DSort.UI.showPowerUpBanner(DSort.POWERUPS[1]);
+            DSort.UI.showMenu();
+            const activeAfterMenu = document.getElementById('discovery-banner').classList.contains('active');
+
+            return {
+                svg02,
+                svg07,
+                bossTopOrFooterDiff,
+                compactOuterEdgeLeak,
+                docsAtBossIntro,
+                bossCountStart,
+                sorterToast,
+                bossCountAfter1,
+                activeBefore,
+                activeAfterDuoStart,
+                activeAfterMenu
+            };
+        }"""
+    )
+    assert ">Credit-</tspan><tspan" in checks["svg02"] and ">verkoopfactuur</tspan>" in checks["svg02"]
+    assert ">Credit-</tspan><tspan" in checks["svg07"] and ">inkoopfactuur</tspan>" in checks["svg07"]
+    assert checks["bossTopOrFooterDiff"] == 0
+    assert checks["compactOuterEdgeLeak"] == 0
+    assert checks["docsAtBossIntro"] == 0
+    assert checks["bossCountStart"] == "0/20"
+    assert checks["sorterToast"] == "Sorteermachine: 1 geboekt!"
+    assert checks["bossCountAfter1"] == "1/20"
+    assert checks["activeBefore"] is True
+    assert checks["activeAfterDuoStart"] is False
+    assert checks["activeAfterMenu"] is False
+

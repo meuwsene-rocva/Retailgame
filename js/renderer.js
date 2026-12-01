@@ -59,6 +59,27 @@
         return { w, h };
     }
 
+    function getLabelPlateGeom(catId, bx, bw, compact) {
+        if (catId === 'prullenbak') {
+            const pw = Math.max(28, bw - (compact ? 10 : 18));
+            return {
+                plateX: bx + (bw - pw) / 2,
+                plateW: pw,
+                showSpine: false,
+                spineOffset: 0
+            };
+        }
+        const showSpine = bw >= 98 && !compact;
+        const spineOffset = showSpine ? 14 : 0;
+        const inset = compact ? 1.5 : 5;
+        return {
+            plateX: bx + spineOffset + inset,
+            plateW: Math.max(26, bw - spineOffset - inset * 2),
+            showSpine,
+            spineOffset
+        };
+    }
+
     function layout(G, settings) {
         G = G || DSort.G;
         settings = settings || DSort.settings || DSort.DEFAULT_SETTINGS;
@@ -79,24 +100,33 @@
                 lane.w = W;
             }
             const fw = lane.w / cats.length;
-            const compact = fw < 95;
+            const compact = fw < 108;
             lane.compactFolders = compact;
 
-            // Compute uniform folder font size across all folders in this lane
-            const maxLabelW = Math.max(24, fw - (compact ? 10 : 20));
+            const padX = Math.max(3, fw * 0.045);
+            const bw = fw - padX * 2;
+
+            // Compute uniform folder font size from actual narrowest etiket plateW across active categories
             let uniformFs = compact
-                ? Math.max(8.5, Math.min(13, fw * 0.165))
+                ? Math.max(7.6, Math.min(13, fw * 0.165))
                 : Math.max(10.5, Math.min(W >= 2400 ? 21 : 15.5, fw * 0.115));
 
             cats.forEach(c => {
                 const lbl = (compact ? c.shortLabel : c.label).toUpperCase();
-                ctx.font = `900 ${uniformFs}px ${sans}`;
-                const tw = ctx.measureText(lbl).width;
+                const { plateW } = getLabelPlateGeom(c.id, 0, bw, compact);
+                const maxLabelW = Math.max(18, Math.min(plateW - 5, plateW * 0.88));
+                ctx.font = `900 ${uniformFs.toFixed(1)}px ${sans}`;
+                let tw = ctx.measureText(lbl).width;
                 if (tw > maxLabelW) {
-                    uniformFs = Math.max(7.5, uniformFs * (maxLabelW / tw));
+                    uniformFs = Math.max(7.5, Math.floor(uniformFs * (maxLabelW / tw) * 10) / 10);
+                }
+                while (uniformFs > 7.5) {
+                    ctx.font = `900 ${uniformFs.toFixed(1)}px ${sans}`;
+                    if (ctx.measureText(lbl).width <= maxLabelW) break;
+                    uniformFs = Math.max(7.5, Math.round((uniformFs - 0.1) * 10) / 10);
                 }
             });
-            lane.folderFontSize = uniformFs;
+            lane.folderFontSize = Number(uniformFs.toFixed(1));
 
             lane.folders = cats.map((c, j) => {
                 const old = lane.folders ? lane.folders.find(f => f.cat.id === c.id) : null;
@@ -526,9 +556,8 @@
                 ctx.fill();
 
                 // Front Ivory Badge Plate on Bin
-                const pw = Math.max(28, bw - (compact ? 12 : 20));
+                const { plateX: px, plateW: pw } = getLabelPlateGeom('prullenbak', bx, bw, compact);
                 const ph = Math.min(bh - 30, compact ? 48 : 54);
-                const px = bx + (bw - pw) / 2;
                 const py = topY + (botY - topY - ph) * 0.48;
 
                 ctx.fillStyle = '#FCFBF7';
@@ -579,8 +608,7 @@
                 ctx.stroke();
 
                 // Left Spine Crease & Silver Grijpgat Finger Eyelet (on wider folders)
-                const showSpine = bw >= 76 && !compact;
-                const spineOffset = showSpine ? 14 : 0;
+                const { plateX, plateW, showSpine } = getLabelPlateGeom(f.cat.id, bx, bw, compact);
                 if (showSpine) {
                     ctx.strokeStyle = 'rgba(15, 23, 42, 0.22)';
                     ctx.lineWidth = 1.2;
@@ -603,8 +631,6 @@
 
                 // Crisp Ivory Spine Etiket Label Plate + Custom Vector Emblem
                 const frontH = by + bh - frontTop;
-                const plateX = bx + spineOffset + (compact ? 3 : 6);
-                const plateW = Math.max(26, bw - spineOffset - (compact ? 6 : 12));
                 const plateH = Math.min(frontH - 12, compact ? 50 : 56);
                 const plateY = frontTop + (frontH - plateH) * 0.46;
 
@@ -1072,6 +1098,7 @@
         syncDomOverlay,
         getMetrics,
         folderGeom,
-        docSizeForLane
+        docSizeForLane,
+        getLabelPlateGeom
     };
 })();

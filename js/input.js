@@ -8,7 +8,6 @@
 
     const activeDrags = new Map();
     let initialized = false;
-    let lastPointerTapTs = 0;
 
     function clientToPlayfield(clientX, clientY) {
         const canvas = document.getElementById('gameCanvas');
@@ -60,6 +59,22 @@
         });
     }
 
+    function cancelPointerDrag(pointerId) {
+        const st = activeDrags.get(pointerId);
+        if (!st) return;
+        const container = document.getElementById('game-container');
+        if (st.doc) st.doc.dragging = false;
+        activeDrags.delete(pointerId);
+        if (container && container.releasePointerCapture) {
+            try { container.releasePointerCapture(pointerId); } catch (e) {}
+        }
+        clearDragHover(st.lane);
+        if (DSort.G && DSort.Renderer && DSort.Renderer.syncDomOverlay) {
+            DSort.Renderer.syncDomOverlay(DSort.G);
+        }
+        if (DSort.wakeLoop) DSort.wakeLoop();
+    }
+
     function cancelActiveDrags(laneIdx) {
         const container = document.getElementById('game-container');
         activeDrags.forEach((st, pid) => {
@@ -83,7 +98,7 @@
         if (!doc) return;
         // Cancel any active drag if this doc was somehow grabbed
         activeDrags.forEach((st, pid) => {
-            if (st.doc === doc) cancelActiveDrags(st.lane.id);
+            if (st.doc === doc) cancelPointerDrag(pid);
         });
         DSort.launchFlyer(doc, folder);
         DSort.resolve(lane, doc, folder.cat.id, false);
@@ -138,7 +153,6 @@
         // 2. Bounded Tap-on-Folder: folder.y - 24 <= y <= folder.y + folder.h
         const tappedFolder = folderAtPoint(lane, pt.x, pt.y, 24);
         if (tappedFolder) {
-            lastPointerTapTs = performance.now();
             sortTargetIntoFolder(lane, tappedFolder);
             e.preventDefault();
         }
@@ -217,8 +231,9 @@
     function onA11yClick(e) {
         const btn = e.target && e.target.closest ? e.target.closest('button.a11y-folder') : null;
         if (!btn) return;
-        // Avoid double-sorting when pointerdown already handled this physical tap
-        if (performance.now() - lastPointerTapTs < 320 && e.detail > 0) return;
+        // Physical mouse/touch/pen presses carry e.detail > 0 and are already handled by onPointerDown;
+        // keyboard Enter/Space and programmatic .click() carry e.detail === 0.
+        if (e.detail > 0) return;
 
         const G = DSort.G;
         if (!G || !G.running || G.paused) return;
@@ -341,23 +356,26 @@
                 DSort.useInventoryItem(parseInt(e.key, 10) - 1);
                 return;
             }
-        }
 
-        const lane = G.lanes[0];
-        const d = DSort.targetDoc(lane);
-        if (!d) return;
-        if (e.key === 'ArrowLeft') {
-            e.preventDefault();
-            d.x = Math.max(lane.x + 4, d.x - 60);
-            DSort.Renderer.syncDomOverlay(G);
-        } else if (e.key === 'ArrowRight') {
-            e.preventDefault();
-            d.x = Math.min(lane.x + lane.w - d.w - 4, d.x + 60);
-            DSort.Renderer.syncDomOverlay(G);
-        } else if (e.key === 'ArrowDown') {
-            e.preventDefault();
-            d.y += 150;
-            DSort.Renderer.syncDomOverlay(G);
+            const lane = G.lanes[0];
+            const d = DSort.targetDoc(lane);
+            if (!d) return;
+            if (e.key === 'ArrowLeft') {
+                e.preventDefault();
+                d.x = Math.max(lane.x + 4, d.x - 60);
+                DSort.Renderer.syncDomOverlay(G);
+                if (DSort.wakeLoop) DSort.wakeLoop();
+            } else if (e.key === 'ArrowRight') {
+                e.preventDefault();
+                d.x = Math.min(lane.x + lane.w - d.w - 4, d.x + 60);
+                DSort.Renderer.syncDomOverlay(G);
+                if (DSort.wakeLoop) DSort.wakeLoop();
+            } else if (e.key === 'ArrowDown') {
+                e.preventDefault();
+                d.y += 150;
+                DSort.Renderer.syncDomOverlay(G);
+                if (DSort.wakeLoop) DSort.wakeLoop();
+            }
         }
     }
 
@@ -370,7 +388,7 @@
             container.addEventListener('pointerdown', onPointerDown);
             container.addEventListener('pointermove', onPointerMove);
             container.addEventListener('pointerup', onPointerUp);
-            container.addEventListener('pointercancel', e => cancelActiveDrags());
+            container.addEventListener('pointercancel', e => cancelPointerDrag(e.pointerId));
         }
         if (a11y) {
             a11y.addEventListener('click', onA11yClick);
